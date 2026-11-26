@@ -3,3 +3,4 @@ __pycache__/
 vm/*.iso
 vm/shared/
 vm/storage/
+captures/gifs/
