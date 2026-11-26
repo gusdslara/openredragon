@@ -1,0 +1,60 @@
+
+# 2026-11-25 23:34:19
+
+# 2026-11-25 23:34:42
+0	07 ff ff 00 04 03 01 02	Steady, byte6=1	nada
+1	07 ff ff 00 04 03 02 02	Steady, byte6=2	nada
+2	07 ff ff 00 04 03 03 02	Steady, byte6=3	nada
+3	07 ff ff 00 04 03 04 02	Steady, byte6=4	nada
+4	07 ff ff 00 04 03 05 02	Steady, byte6=5	nada
+5	07 ff ff 00 04 03 06 02	Steady, byte6=6	nada
+6	07 ff ff 00 04 03 07 02	Steady, byte6=7	nada
+7	07 ff ff 00 04 03 08 02	Steady, byte6=8	nada
+8	07 ff ff 02 04 03 01 02	Breathing, byte6=1	nada
+9	07 ff ff 02 04 03 02 02	Breathing, byte6=2	nada
+10	07 ff ff 02 04 03 03 02	Breathing, byte6=3	nada
+11	07 ff ff 00 04 03 00 00	Steady, byte7=0	nada
+12	07 ff ff 00 04 03 00 01	Steady, byte7=1	nada
+13	07 ff ff 00 04 03 00 03	Steady, byte7=3	nada
+14	07 ff ff 00 04 03 00 04	Steady, byte7=4	s
+15	07 ff 00 00 04 03 00 02	Steady, bytes1-2=ff 00	s
+16	07 00 ff 00 04 03 00 02	Steady, bytes1-2=00 ff	s
+17	07 00 00 00 04 03 00 02	Steady, bytes1-2=00 00	nada
+18	07 80 80 00 04 03 00 02	Steady, bytes1-2=80 80	nada
+19	07 ff ff 01 04 03 01 02	Custom(01), byte6=1	nada
+20	07 ff ff 01 04 03 02 02	Custom(01), byte6=2	sx
+21	07 ff ff 01 04 03 03 02	Custom(01), byte6=3	x
+22	07 ff 00 01 04 03 ff 02	Custom(01), bytes1-2=ff 00, byte6=ff	nada
+23	07 ff ff 14 04 03 00 02	modo 0x14	nada
+24	07 ff ff 15 04 03 00 02	modo 0x15	nada
+25	07 ff ff 16 04 03 00 02	modo 0x16	nada
+26	07 ff ff 20 04 03 00 02	modo 0x20	nada
+
+# 2026-11-25 23:35:40
+0	07 ff ff 00 04 03 01 02	Steady, byte6=1	piscou extremamnte rapido (abreviar PER)
+1	07 ff ff 00 04 03 02 02	Steady, byte6=2	PER
+2	07 ff ff 00 04 03 03 02	Steady, byte6=3	PER
+3	07 ff ff 00 04 03 04 02	Steady, byte6=4	PER
+4	07 ff ff 00 04 03 05 02	Steady, byte6=5	PER
+5	07 ff ff 00 04 03 06 02	Steady, byte6=6	PER
+6	07 ff ff 00 04 03 07 02	Steady, byte6=7	PER
+7	07 ff ff 00 04 03 08 02	Steady, byte6=8	PER
+8	07 ff ff 02 04 03 01 02	Breathing, byte6=1	Mudou modo breathing rgb fixo
+9	07 ff ff 02 04 03 02 02	Breathing, byte6=2	mesma coisa
+10	07 ff ff 02 04 03 03 02	Breathing, byte6=3	nada
+11	07 ff ff 00 04 03 00 00	Steady, byte7=0	rgb estatico
+12	07 ff ff 00 04 03 00 01	Steady, byte7=1	PER
+13	07 ff ff 00 04 03 00 03	Steady, byte7=3	PER
+14	07 ff ff 00 04 03 00 04	Steady, byte7=4	PER
+15	07 ff 00 00 04 03 00 02	Steady, bytes1-2=ff 00	PER
+16	07 00 ff 00 04 03 00 02	Steady, bytes1-2=00 ff	nada
+17	07 00 00 00 04 03 00 02	Steady, bytes1-2=00 00	PER
+18	07 80 80 00 04 03 00 02	Steady, bytes1-2=80 80	PER
+19	07 ff ff 01 04 03 01 02	Custom(01), byte6=1	Tudo preto
+20	07 ff ff 01 04 03 02 02	Custom(01), byte6=2	somente WASD e esc esta aceso
+21	07 ff ff 01 04 03 03 02	Custom(01), byte6=3	mesma coisa
+22	07 ff 00 01 04 03 ff 02	Custom(01), bytes1-2=ff 00, byte6=ff	Piscou rgb e somente WAS e ESC e todas essas vezes estao vermelhos com as setinhas do teclado roxa todo restante apagado
+23	07 ff ff 14 04 03 00 02	modo 0x14	Tudo rgb estatico
+24	07 ff ff 15 04 03 00 02	modo 0x15	PER
+25	07 ff ff 16 04 03 00 02	modo 0x16	PER
+26	07 ff ff 20 04 03 00 02	modo 0x20	nada

@@ -1,0 +1,5 @@
+if0 feature -> Breathing	nada
+if1 feature -> Stars twinkle	nada
+if2 feature -> Sine wave	nada
+if2 output 64B -> Streamer	nada
+if1 output -> Retro snake	nada
