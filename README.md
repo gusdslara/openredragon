@@ -209,3 +209,14 @@ python3 tools/visualizer.py --efeito duplo --medidor
 ```
 
 `--faixa grave|medio|agudo|tudo` escolhe a faixa de `barra`/`centro`; `--brilho-dinamico` faz o brilho seguir o agudo em `barra`/`centro`/`duplo`; `--teste` roda sem áudio. Limite: não há barras por coluna nem cor por tecla; isso depende do caminho por tecla, que segue em aberto.
+
+### Barras por coluna: o que foi tentado só com comandos conhecidos (sem sucesso)
+
+Objetivo: uma barra por coluna, cada coluna uma faixa de frequência. Nenhum caminho abaixo chega lá.
+
+- **Byte de efeito do Music, 0 a 0x0e:** só existem três desenhos. `1` = centro; valores com o bit 1 ligado (2, 3, 6, 7, 0a, 0b, 0e) = barra por fileiras; os demais (0, 4, 5, 8, 9, 0c, 0d) = dimmer do teclado inteiro.
+- **Efeitos animados como "quadros":** todo pacote de modo reinicia a animação (reenviar o Sine Wave a cada 25 ms congela a imagem no quadro 0, mesmo trocando só brilho ou velocidade). Não dá para escolher a fase nem esconder as fases intermediárias.
+- **Multiplexação rápida (~270 pacotes/s):** o firmware suaviza o nível do Music, então alternar níveis dá a média (0x14/0x3c/0x64 alternados = 3 fileiras, igual a 0x3c fixo), não a soma das imagens. Alternar centro e barra nessa taxa só escurece os dois.
+- **Cor:** fixa por coluna em todos os efeitos.
+
+Conclusão: com o Feature Report 7 o firmware só aceita modo, brilho, velocidade, slot e nível. Coluna independente exige o caminho por tecla (quadros pelo dongle 2.4G, ainda sem acender, ou os slots Custom do firmware).
