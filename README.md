@@ -223,3 +223,13 @@ Objetivo: uma barra por coluna, cada coluna uma faixa de frequência. Nenhum cam
 - **Cor:** fixa por coluna em todos os efeitos; o preset WASD usa as cores das colunas onde as teclas estão, o que indica LEDs de cor fixa (hardware "rainbow").
 
 Conclusão: com o Feature Report 7 o firmware só aceita modo, brilho, velocidade, slot e nível. Coluna independente exige o caminho por tecla (quadros pelo dongle 2.4G, ainda sem acender, ou os slots Custom do firmware).
+
+## Espectro por colunas: lado do PC pronto (`tools/espectro.py`)
+
+Divide o áudio em zonas logarítmicas (por padrão 9 colunas de 2 teclas, 40 Hz a 12 kHz, graves no canto do Ctrl/Esc) e calcula a altura de cada uma (0 a 6 fileiras) a 60 quadros/s. Desenha a pré-visualização no terminal e, no teclado, manda o que o firmware original aceita hoje: a média das zonas como barra por fileiras.
+
+```bash
+python3 tools/espectro.py --largura 2
+```
+
+Quando existir um comando por coluna, basta escrever uma classe com `quadro(alturas)` e registrá-la em `DESTINOS`; o resto (captura, faixas, suavização) não muda.
