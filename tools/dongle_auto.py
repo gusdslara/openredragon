@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import dongle as d
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-FOTO = '/tmp/claude-1000/dongle_auto.jpg'
+FOTO = 'captures/dongle-auto/v.jpg'
 
 def modo_raw(m, b8=0, b9=0, b10=2, brilho=4, vel=3):
     d.send([0xbb, 0xaa, 0x99, 0x88, 0xaa, m, brilho, vel, b8, b9, b10])
@@ -26,7 +26,8 @@ def qf1(rgb=(255, 0, 0), init=True):
     for off in range(0, len(buf), 60):
         blk = buf[off:off + 60]; d.send(bytes([0xf1, len(blk), off & 0xff, off >> 8]) + blk); time.sleep(0.001)
 
-def medir():
+def medir(nome='v'):
+    global FOTO; FOTO = 'captures/dongle-auto/' + nome.replace(' ', '_').replace('+', 'p') + '.jpg'
     r = subprocess.run([sys.executable, os.path.join(AQUI, 'camred.py'), FOTO], capture_output=True, text=True)
     return r.stdout.strip()
 
@@ -50,6 +51,7 @@ VARIANTES = [
 ]
 
 def main():
+    os.makedirs('captures/dongle-auto', exist_ok=True)
     filtro = sys.argv[1] if len(sys.argv) > 1 else ''
     log = open(os.path.join(AQUI, '..', 'captures', 'dongle-auto-log.txt'), 'a')
     log.write(f'\n# {time.strftime("%F %T")}\n')
@@ -60,9 +62,9 @@ def main():
         res = {}
         if quadro:
             t = threading.Thread(target=stream, args=(quadro, 6)); t.start()
-            time.sleep(2.5); res['m'] = medir(); t.join()
+            time.sleep(2.5); res['m'] = medir(nome); t.join()
         else:
-            time.sleep(1.0); res['m'] = medir()
+            time.sleep(1.0); res['m'] = medir(nome)
         linha = f'{nome:28s} {res["m"]}'
         print(linha, flush=True); log.write(linha + '\n'); log.flush()
     modo_raw(0)

@@ -1,0 +1,14 @@
+
+# 2026-11-26 19:32:30
+ref steady                   sat98=89 R=121 G=112 B=122
+ref modo01                   sat98=41 R=149 G=143 B=129
+modo01 + 8b                  sat98=45 R=162 G=147 B=129
+modo01 + f1                  sat98=44 R=154 G=145 B=127
+modo01 b8=1 + 8b             sat98=43 R=158 G=150 B=130
+modo01 b8=1 + f1             sat98=46 R=158 G=154 B=131
+modo01 b8=2 sem quadro       sat98=47 R=142 G=125 B=113
+modo01 b10=0 + 8b            sat98=48 R=164 G=145 B=122
+modo01 b10=1 + 8b            sat98=50 R=170 G=149 B=117
+modo01 b10=0 + f1            sat98=50 R=171 G=150 B=117
+modo00 + 8b                  sat98=89 R=119 G=117 B=120
+modo02 + 8b (software)       sat98=43 R=142 G=156 B=145

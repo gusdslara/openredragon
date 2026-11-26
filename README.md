@@ -123,7 +123,8 @@ Teste guiado: [`tools/explorar.py`](tools/explorar.py), log em [`captures/explor
 - **Dongle 2.4G** (captura [`04-dongle.pcap`](captures/04-dongle.pcap)):
   - Modo: `bb aa 99 88 aa MM BB SS 00 00 02`.
   - Quadro: 8 blocos `8b LEN OFF_LO OFF_HI` + 110 LEDs × `R G B FF`.
-  - O modo `01` pelo dongle apaga o teclado, então o comando chega. Os quadros ainda não acendem as teclas. Teste automático pela webcam: [`tools/dongle_auto.py`](tools/dongle_auto.py).
+  - O modo `01` pelo dongle apaga o teclado, então o comando chega. O byte 8 do pacote é o slot (byte 8 = 2 mostra o preset WASD, como no cabo).
+  - **Os quadros `8b` não têm efeito neste teclado.** Testado com a webcam (26/11/2026): modos `00`, `01` e `02`, formatos `8b` (RGBFF) e `f0 f4 01` + `f1` (RGB), bytes 8 e 10 variados, quadros em branco, ciano, verde, azul e vermelho, e quadro parcial. No modo `02` o teclado só faz o Breathing normal; na captura o software mandava os quadros nesse modo, mas o KRS os ignora. Teste automático pela webcam: [`tools/dongle_auto.py`](tools/dongle_auto.py).
 - **DeviceDriver.exe** tem um segundo formato:
   - Init `f0 f4 01`, depois 6 blocos `f1 LEN OFF_LO OFF_HI` + 110 × `R G B` (funções `0x4255a0` e `0x43caa0`), sempre 64 bytes com Report ID 0.
   - **No cabo isso não funciona:** o teclado aceita alguns pacotes e depois o endpoint de controle trava (EPROTO). Só volta com um reset USB (`USBDEVFS_RESET` no `/dev/bus/usb/...`).

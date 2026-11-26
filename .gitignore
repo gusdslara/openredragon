@@ -4,3 +4,4 @@ vm/*.iso
 vm/shared/
 vm/storage/
 captures/gifs/
+captures/dongle-auto/
