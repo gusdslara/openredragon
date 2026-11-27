@@ -5,6 +5,7 @@
 |                                                           |
 |   Wired:    SET_REPORT Feature, report 7, 8 bytes         |
 |             07 FF FF MM BB SS 00 02                       |
+|             07 23 45 67 89 MM LL 00  (Music level)        |
 |   Wireless: Output report on interface 2, 64 bytes        |
 |             BB AA 99 88 AA MM BB SS 00 00 02              |
 |                                                           |
@@ -13,6 +14,7 @@
 \*---------------------------------------------------------*/
 
 #include <cstring>
+#include <thread>
 #include "RedragonKumaraController.h"
 #include "StringUtils.h"
 
@@ -22,6 +24,7 @@ RedragonKumaraController::RedragonKumaraController(hid_device* dev_handle, const
     location    = path;
     name        = dev_name;
     wireless    = is_wireless;
+    last_write  = std::chrono::steady_clock::now();
 }
 
 RedragonKumaraController::~RedragonKumaraController()
@@ -57,8 +60,46 @@ bool RedragonKumaraController::IsWireless()
     return(wireless);
 }
 
+void RedragonKumaraController::WaitPacketGap()
+{
+    /*-----------------------------------------------------*\
+    | Two feature reports sent back to back make the        |
+    | keyboard fail the second one (EPROTO)                 |
+    \*-----------------------------------------------------*/
+    std::this_thread::sleep_until(last_write + std::chrono::milliseconds(4));
+}
+
+void RedragonKumaraController::SetMusicLevel(unsigned char music_mode, unsigned char level)
+{
+    if(wireless)
+    {
+        return;
+    }
+
+    unsigned char buf[8];
+
+    buf[0x00] = 0x07;
+    buf[0x01] = 0x23;
+    buf[0x02] = 0x45;
+    buf[0x03] = 0x67;
+    buf[0x04] = 0x89;
+    buf[0x05] = music_mode;
+    buf[0x06] = level;
+    buf[0x07] = 0x00;
+
+    std::lock_guard<std::mutex> lock(write_mutex);
+
+    WaitPacketGap();
+    hid_send_feature_report(dev, buf, sizeof(buf));
+    last_write = std::chrono::steady_clock::now();
+}
+
 void RedragonKumaraController::SetMode(unsigned char mode, unsigned char brightness, unsigned char speed, unsigned char slot)
 {
+    std::lock_guard<std::mutex> lock(write_mutex);
+
+    WaitPacketGap();
+
     if(wireless)
     {
         /*-------------------------------------------------*\
@@ -95,4 +136,6 @@ void RedragonKumaraController::SetMode(unsigned char mode, unsigned char brightn
 
         hid_send_feature_report(dev, buf, sizeof(buf));
     }
+
+    last_write = std::chrono::steady_clock::now();
 }

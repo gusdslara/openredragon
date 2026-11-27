@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <chrono>
+#include <mutex>
 #include <string>
 #include <hidapi.h>
 
@@ -38,6 +40,20 @@ enum
     KUMARA_MODE_RAINBOW_STATIC      = 0x14,
 };
 
+/*---------------------------------------------------------*\
+| Music effects drawn by the firmware from an audio level   |
+| sent by the host (wired only).  Level at which the whole  |
+| keyboard is lit: 0x28 for Center, 0x64 for Bars (6 rows)  |
+\*---------------------------------------------------------*/
+enum
+{
+    KUMARA_MUSIC_CENTER             = 0x01,
+    KUMARA_MUSIC_BARS               = 0x02,
+};
+
+#define KUMARA_MUSIC_CENTER_MAX 0x28
+#define KUMARA_MUSIC_BARS_MAX   0x64
+
 #define KUMARA_BRIGHTNESS_MIN   0x00
 #define KUMARA_BRIGHTNESS_MAX   0x04
 #define KUMARA_SPEED_MIN        0x00
@@ -60,9 +76,20 @@ public:
     \*-----------------------------------------------------*/
     void        SetMode(unsigned char mode, unsigned char brightness, unsigned char speed, unsigned char slot = 0);
 
+    /*-----------------------------------------------------*\
+    | The firmware keeps the Music effect while levels keep |
+    | arriving and falls back to the last mode ~1 s after   |
+    | they stop.  Not available through the 2.4G dongle.    |
+    \*-----------------------------------------------------*/
+    void        SetMusicLevel(unsigned char music_mode, unsigned char level);
+
 private:
-    hid_device* dev;
-    std::string location;
-    std::string name;
-    bool        wireless;
+    void        WaitPacketGap();
+
+    hid_device*                             dev;
+    std::string                             location;
+    std::string                             name;
+    bool                                    wireless;
+    std::mutex                              write_mutex;
+    std::chrono::steady_clock::time_point   last_write;
 };

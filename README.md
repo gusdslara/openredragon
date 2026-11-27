@@ -97,9 +97,15 @@ Ainda falta descobrir se existe cor por tecla (o modo `01` nunca usado é o cand
 
 ## OpenRGB (controlador pronto, modos de hardware)
 
-Código em [`openrgb/`](openrgb/) (`Controllers/RedragonKumaraController` no OpenRGB). Detecta o cabo (`1a2c:7504`, if1, página `0xFF01`) e o dongle (`1a2c:7fff`, if2). Tem os 19 efeitos do software, mais **Rainbow Static** (`0x14`), **Custom (WASD preset)** (modo `01`, slot 2) e **Off** (modo `01`, slot 1 vazio). Brilho e velocidade vão de 0 a 4, e 0 é o mais lento. Ainda não tem cor por tecla (Direct).
+Código em [`openrgb/`](openrgb/) (`Controllers/RedragonKumaraController` no OpenRGB). Detecta o cabo (`1a2c:7504`, if1, página `0xFF01`) e o dongle (`1a2c:7fff`, if2). Tem os 19 efeitos do software, mais **Rainbow Static** (`0x14`), **Custom (WASD preset)** (modo `01`, slot 2) e **Off** (modo `01`, slot 1 vazio). Brilho e velocidade vão de 0 a 4, e 0 é o mais lento. Não há seletor de cor: os LEDs são de cor fixa (arco-íris por coluna), então todos os modos saem nas cores do hardware.
+
+**Music Visualizer 1 (Center)** e **Music Visualizer 2 (Bars)** (só no cabo): o próprio OpenRGB mede o que está tocando na saída de áudio padrão (PulseAudio/PipeWire, via `libpulse-simple` carregada em tempo de execução) e manda o nível do Music ao teclado, como o software oficial. O 1 abre do centro para as bordas (nível até `0x28`); o 2 é a barra por fileiras, de baixo para cima (até `0x64`, as 6 fileiras). O brilho (0 a 4) vale para o efeito, e a velocidade (0 a 2) é o intervalo entre envios: 99, 66 ou 33 ms. Valem enquanto o OpenRGB estiver aberto (interface gráfica ou `--server`); ao fechar, o teclado volta para o Static. Pelo dongle 2.4G esses dois modos não aparecem: o software oficial só manda o Music por Feature Report (cabo), e nenhum formato testado pelo canal do dongle teve efeito.
+
+**Por que não há Music no 2.4G** (26/11/2026): na imagem do atualizador, o tratador do rádio (`2CD0`–`2D17`) lê 7 bytes e só aceita `AA MM BB SS slot …`, que é o pacote de modo do dongle sem o cabeçalho `bb aa 99 88`; o nível do Music só é tratado no despacho USB (`0E0D`–`0E29`). A alternativa seria o PC trocar o brilho do Static conforme o som, mas **cada comando de modo é gravado na EEPROM** (3 bytes, A0:05–07, uns 100 mil ciclos de instrução depois do comando, mesmo sem mudança de valor; medido no emulador). A algumas trocas por segundo isso gasta a vida nominal da memória (~1 milhão de gravações) em dezenas de horas de música, então ficou de fora. O mesmo vale para o efeito `estados` e a opção `--brilho-dinamico` do `tools/visualizer.py`: use-os com moderação. O Music de verdade (pacote de nível) não grava nada.
 
 Testado em 2026-11-26 pela webcam: modos, Off, brilho (Static 0→100%) e velocidade (Breathing) funcionando pela CLI do OpenRGB compilado.
+
+Os modos Music foram compilados e o medidor de áudio foi testado isolado (segue um tom que sobe e desce); **falta testar no teclado pelo cabo** (no dia o teclado estava só no dongle). O pacote é o mesmo do `tools/musicsync.py`, já testado no cabo.
 
 ```bash
 cd ref/OpenRGB && cp -r ../../openrgb Controllers/RedragonKumaraController   # se ainda não estiver lá
@@ -239,6 +245,8 @@ Quando existir um comando por coluna, basta escrever uma classe com `quadro(altu
 
 Roda a imagem de firmware do atualizador oficial instrução por instrução, sem tocar no teclado, e mede os LEDs nos pinos do chip emulado. Serve para testar patches antes de pensar em gravar qualquer coisa.
 
+**Aviso:** a imagem que vem no atualizador é de uma placa irmã, com 21 zonas de LED; o K552-KRS real acende tecla por tecla (veja "Limites" no fim). O emulador reproduz o protocolo e o Music do teclado, mas não o display dele.
+
 ```bash
 python3 emu/extrair_fw.py        # tira a imagem (32 KB) de dentro do atualizador; não vai para o git
 python3 emu/teste_zonas.py       # 50 verificações: firmware original e com patch
@@ -273,7 +281,7 @@ Conferido contra o teclado real: os descritores HID das duas interfaces saem **i
 
 - **O display são 21 canais de PWM por software**, em `RAM[A0..B4]`, numa matriz 5×5 de GPIO (5 grupos de 3 linhas em PB/PA/P9 × linhas P5.2–6). Os efeitos, o Music e o Custom escrevem só nesses 21 bytes. O firmware trata os canais como uma grade de fileiras com 4, 4, 4, 3, 4 e 2 zonas.
 - **Music** (`07 23 45 67 89 MM LL 00`): `MM & 2 == 0` copia `LL` para as 21 zonas (valores acima de `80` são invertidos, daí o dimmer em triângulo); `MM & 2 != 0` acende de 0 a 6 grupos de zonas de baixo para cima, um a cada `0x10`, tudo a partir de `0x60`. Um temporizador (`RAM[EF]`) devolve o efeito normal quando os pacotes param.
-- **Não existe quadro por tecla nesta imagem.** Barras por coluna de tecla não saem dela; o máximo são colunas de zonas (4 bandas × 6 alturas).
+- **Não existe quadro por tecla nesta imagem.** Dela só saem colunas de zonas (4 bandas × 6 alturas).
 - Comandos do Feature Report 7 que o software oficial não usa neste modelo: `07 01 23 45 67` abre um envio para a EEPROM em `A2:00` (dados em pacotes `07 88` + 6 bytes, fim com `07 AB CD EF`); `07 76 54 32 10` abre outro em `A0:30` (pacotes `07 99`, fim `07 FE DC BA`); `07 F0 AA` liga um sinalizador cuja função não foi confirmada. Nenhum foi testado no teclado, e todos gravam na EEPROM.
 - **`07 EE DD` nunca deve ser enviado:** grava o marcador e deixa o teclado no bootloader até uma atualização completa terminar.
 
@@ -288,10 +296,16 @@ Conferido contra o teclado real: os descritores HID das duas interfaces saem **i
 
 No emulador o patch passa em todos os testes: os comandos originais continuam iguais, os quadros aparecem nos pinos com o brilho esperado, índices fora da faixa não escrevem fora de `A0..B4`.
 
-### Limites (importante antes de pensar em gravar)
+### Limites: a imagem não é o firmware deste teclado
 
-- **A imagem não é exatamente o firmware deste teclado.** Diferenças já vistas: ela se enumera como `1a2c:7f08` (o teclado é `7504`; o descritor fica no bootloader, que a atualização não regrava) e responde `07 01 00…` ao `GET_REPORT`, enquanto o teclado responde `07 00 04…`. O mesmo atualizador vem no pacote de outro teclado da mesma plataforma (AJAZZ AK992). É uma compilação irmã: mesmo protocolo e mesma lógica de Music, mas possivelmente outra fiação de LEDs.
-- No teclado real o preset Custom acende W, A, S, D, Esc e as setas uma a uma. Com 21 zonas isso só fecha se várias zonas forem de uma tecla só, ou se o firmware de fábrica tiver mais canais que esta imagem. Não dá para decidir sem o aparelho.
-- Por isso **nada aqui foi gravado no teclado, e não existe ferramenta de gravação**. Gravar esta imagem, com ou sem patch, pode deixar os LEDs errados ou o teclado preso no bootloader.
-- O canal 19 (zona de baixo à esquerda) é usado pelo firmware como LED indicador de modo quando está no cabo, então pisca sozinho.
+Medido em 26/11/2026 com [`tools/zonas_cam.py`](tools/zonas_cam.py) (teclado no dongle 2.4G, webcam): no **teclado real o Serpentine anda tecla por tecla**, com um rastro de umas 8 teclas, cerca de 10 teclas por segundo na velocidade 0, em ziguezague pelas fileiras (a fileira dos números da direita para a esquerda, a do QWERTY da esquerda para a direita passando por Del/End/PgDn, e assim por diante). Na imagem emulada o mesmo efeito anda em 21 passos, uma zona por vez. Logo:
+
+- **O firmware de fábrica do K552-KRS tem display por tecla; a imagem do atualizador, não.** A imagem é uma compilação irmã da mesma plataforma (mesmo protocolo, mesmos descritores HID, mesma lógica de Music), feita para outra placa. O mesmo atualizador vem no pacote do AJAZZ AK992.
+- Outras diferenças já vistas: a imagem se enumera como `1a2c:7f08` (o teclado é `7504`) e responde `07 01 00…` ao `GET_REPORT`, enquanto o teclado responde `07 00 04…`.
+- **O hardware aceita barras por coluna de tecla.** O que falta é o firmware certo: o modelo de 21 zonas e o patch de zonas valem para a imagem, não para este teclado.
+- **Nada aqui deve ser gravado no teclado.** Gravar esta imagem, com ou sem patch, trocaria o firmware por um de outra placa; não existe ferramenta de gravação, e não foi feita de propósito.
+- O software oficial não oferece firmware para este modelo: em `layouts/kb-k600t.xml` o campo `<firmware url=".../keyboard-700/704K-7/firmware/" version="" file="">` vem vazio, e o `DeviceDriver.exe` procuraria `FirmwareUpdateTool-<versão>.exe` nesse endereço. Consultado em 26/11/2026: o servidor não lista o conteúdo (403), `firmware/` e `software/` não têm manifesto (`config.xml`, `version.xml`, `update.xml` dão 404) e nenhum nome provável de `FirmwareUpdateTool-*.exe` existe. A página oficial de downloads do K552-KRS (redragonshop.com) aparece na busca só com o software para Windows; não deu para abri-la daqui (o domínio não resolveu nesta rede). Ou seja: não há firmware deste modelo publicado por esse caminho.
+- Na imagem, o canal 19 (zona de baixo à esquerda) é usado como LED indicador de modo quando está no cabo, então pisca sozinho.
 - Não modelado: rádio 2.4G/Bluetooth, endpoints de interrupção (relatórios de tecla) e o relógio real do chip.
+
+O que continua valendo para o teclado real: o conjunto de instruções, o desmontador, o emulador como bancada (basta trocar a imagem e ajustar a placa) e os comandos escondidos do Feature Report 7, que são candidatos a existir também no firmware de fábrica.

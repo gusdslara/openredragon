@@ -1,0 +1,40 @@
+/*---------------------------------------------------------*\
+| RedragonKumaraAudio.h                                     |
+|                                                           |
+|   Audio level meter for the Redragon Kumara Elite Pro     |
+|   Music effects: measures what is playing on the default  |
+|   output (PulseAudio/PipeWire monitor source)             |
+|                                                           |
+|   libpulse-simple is loaded at runtime, so OpenRGB does   |
+|   not depend on it; without it Open() just fails          |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#pragma once
+
+#include <vector>
+
+class RedragonKumaraAudio
+{
+public:
+    RedragonKumaraAudio();
+    ~RedragonKumaraAudio();
+
+    bool    Open();
+    void    Close();
+
+    /*-----------------------------------------------------*\
+    | Blocks for interval_ms of audio and returns its       |
+    | loudness as 0.0 - 1.0, relative to the recent peak.   |
+    | Returns false if the audio stream was lost.           |
+    \*-----------------------------------------------------*/
+    bool    ReadLevel(unsigned int interval_ms, float* level);
+
+private:
+    void*               library;
+    void*               stream;
+    float               peak;
+    std::vector<short>  samples;
+};

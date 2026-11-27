@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <atomic>
+#include <thread>
 #include "RGBController.h"
 #include "RedragonKumaraController.h"
 
@@ -27,5 +29,20 @@ public:
     void        DeviceUpdateMode();
 
 private:
+    void        StartMusic();
+    void        StopMusic();
+    void        MusicThreadFunction();
+
     RedragonKumaraController*   controller;
+
+    /*-----------------------------------------------------*\
+    | Music modes: a thread measures the audio output and   |
+    | streams its level to the keyboard                     |
+    \*-----------------------------------------------------*/
+    std::thread*                music_thread;
+    std::atomic<bool>           music_thread_running;
+    std::atomic<unsigned char>  music_effect;
+    std::atomic<unsigned char>  music_level_max;
+    std::atomic<unsigned int>   music_interval_ms;
+    int                         music_brightness;
 };
