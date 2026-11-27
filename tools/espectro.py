@@ -7,6 +7,8 @@ cada uma (0 a 6 fileiras) e entrega a um destino:
   --destino teclado   o que o firmware original permite hoje: barra por fileiras (Music 2)
                       com a média das zonas
   --destino ambos     os dois (padrão)
+  --destino emulador  firmware com o patch de zonas rodando no emulador (emu/): o quadro vai pelo
+                      USB emulado (07 A0) e o que aparece é o brilho medido nos pinos dos LEDs
 
 Para ligar um comando novo de coluna, basta escrever uma classe com o método
 quadro(alturas) (lista de inteiros 0..6, da esquerda para a direita) e registrá-la em DESTINOS.
@@ -24,7 +26,7 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--largura', type=int, default=2, help='teclas por coluna do espectro (1, 2 ou 3)')
 ap.add_argument('--fmin', type=float, default=40)
 ap.add_argument('--fmax', type=float, default=12000)
-ap.add_argument('--destino', default='ambos', choices=('tela', 'teclado', 'ambos'))
+ap.add_argument('--destino', default='ambos', choices=('tela', 'teclado', 'ambos', 'emulador'))
 ap.add_argument('--queda', type=float, default=0.85, help='suavização da descida')
 ap.add_argument('--ganho', type=float, default=1.0)
 ap.add_argument('--saida', help='sink do PipeWire (padrão: o que está tocando)')
@@ -61,7 +63,39 @@ class TecladoFileiras:
     def fim(self):
         self.k.music(2, 0); time.sleep(0.05); self.k.steady(4)
 
-DESTINOS = {'tela': [Tela], 'teclado': [TecladoFileiras], 'ambos': [Tela, TecladoFileiras]}
+class Emulador:
+    """Firmware com patch rodando no emulador. O display do firmware são 21 zonas numa grade de
+    fileiras com 4, 4, 4, 3, 4 e 2 zonas, então o espectro vira 4 bandas (colunas de zonas)."""
+    BANDAS = 4
+    def __init__(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emu'))
+        import k552, patch_zonas
+        self.k552, self.pz = k552, patch_zonas
+        if not k552.IMAGEM.exists(): sys.exit('falta emu/fw/k552krs.bin: rode python3 emu/extrair_fw.py')
+        patch_zonas.SAIDA.write_bytes(patch_zonas.aplica(k552.IMAGEM.read_bytes())[0])
+        print('ligando o firmware com patch no emulador...'); self.k = k552.K552(patch_zonas.SAIDA)
+        self.k.liga(); self.k.enumera(); self.k.modo(0, 4); self.k.roda(300_000)
+        self.primeiro = True; self.livre = 0.0
+    def quadro(self, alturas):
+        t0 = time.perf_counter()
+        if t0 < self.livre: return                               # emulador mais lento que o áudio: pula quadros
+        n = len(alturas)
+        bandas = [max(alturas[j * n // self.BANDAS:max((j + 1) * n // self.BANDAS, j * n // self.BANDAS + 1)]) for j in range(self.BANDAS)]
+        niveis = [0] * 21
+        for f, linha in enumerate(self.k552.GRADE):              # f = 0 é a fileira de cima
+            for i, z in enumerate(linha):
+                h = max(bandas[i * self.BANDAS // len(linha):(i + 1) * self.BANDAS // len(linha)])
+                niveis[z] = 3 if h >= FILEIRAS - f else 0
+        self.k.feature(self.pz.empacota(niveis))
+        self.k.brilho(); self.k.roda(26_000)                     # uma varredura completa dos 5 grupos
+        linhas = self.k552.desenha(self.k.brilho()) + ['bandas: ' + ' '.join(str(b) for b in bandas) + '   (brilho medido nos pinos do chip emulado)']
+        if not self.primeiro: sys.stdout.write(f'\x1b[{len(linhas)}A')
+        self.primeiro = False
+        sys.stdout.write('\n'.join(l + '\x1b[K' for l in linhas) + '\n'); sys.stdout.flush()
+        self.livre = time.perf_counter() + (time.perf_counter() - t0) * 0.3
+    def fim(self): pass
+
+DESTINOS = {'tela': [Tela], 'teclado': [TecladoFileiras], 'ambos': [Tela, TecladoFileiras], 'emulador': [Emulador]}
 
 # faixas logarítmicas: zona 0 = graves (canto do Ctrl/Esc), última = agudos
 bordas = np.geomspace(a.fmin, a.fmax, ZONAS + 1)

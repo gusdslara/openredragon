@@ -164,6 +164,7 @@ sudo cp udev/60-openredragon.rules /etc/udev/rules.d/ && sudo udevadm control --
 - `tools/musicsync.py`: Music Sync no Linux (PipeWire → nível → teclado)
 - `tools/capture.sh`, `tools/usbmon_cap.py`: captura USB via usbmon sem Wireshark
 - `tools/cmds.py`: lista os SET_REPORT de uma captura
+- `emu/`: emulador do firmware, desmontador e patch de zonas (veja "Emulador do firmware")
 - `vm/`: Windows em Docker (`compose.yml`) ou QEMU manual (`vm.sh`)
 - `udev/`: regras de permissão
 - `captures/`: descritores e capturas USB
@@ -233,3 +234,64 @@ python3 tools/espectro.py --largura 2
 ```
 
 Quando existir um comando por coluna, basta escrever uma classe com `quadro(alturas)` e registrá-la em `DESTINOS`; o resto (captura, faixas, suavização) não muda.
+
+## Emulador do firmware (`emu/`)
+
+Roda a imagem de firmware do atualizador oficial instrução por instrução, sem tocar no teclado, e mede os LEDs nos pinos do chip emulado. Serve para testar patches antes de pensar em gravar qualquer coisa.
+
+```bash
+python3 emu/extrair_fw.py        # tira a imagem (32 KB) de dentro do atualizador; não vai para o git
+python3 emu/teste_zonas.py       # 50 verificações: firmware original e com patch
+python3 emu/emular.py "modo 2" "music 2 0x30"
+python3 emu/emular.py --patch "zonas 3,0,0,1 3,2,0,1 3,2,1,1 3,2,1 3,2,1,3 3,3"
+python3 tools/espectro.py --destino emulador        # visualizador de música no firmware emulado
+```
+
+### O que a imagem é
+
+- Recurso PE `BIN/115` de `firmware/700N(0X3B4F)defineV9_20230316.exe`, sem criptografia. O `3B4F` do nome é a soma das 0x3000 palavras, e confere.
+- CPU de 8 bits com acumulador, **instruções da família Elan EM78 alargadas para 16 bits** (registrador de 9 bits, literal de 8, salto de 13 e página no bit 7 do R10). A imagem guarda cada palavra com XOR `0xE000`. O chip é da China Resources Semico ("xike" = 矽科), vendido pela Shinetek como SX83099/SX93F93B e parecidos; não há datasheet público. O mais próximo documentado é o Elan EM78M611E, que tem o mesmo mapa (RD/RE = FIFO USB, RF = interrupções, vetor de interrupção em 0x0001).
+- Palavras `0000–07FF`: bootloader de atualização por USB. `0800–2FFF`: aplicativo. `2FFF = A55A` é o marcador de "atualização em andamento".
+- Nenhum emulador existente serve de base: não há núcleo EM78 em MAME, uCsim, Renode ou Ghidra. O mais parecido em estrutura é o modelo do SH68F90 no uCsim do projeto [smk](https://github.com/karstx/smk); o `emu/` segue a mesma ideia (MCU + placa + host USB que injeta SETUP/OUT), em Python puro.
+
+### O que o emulador modela
+
+| Parte | Como |
+|---|---|
+| CPU ([`emu/cpu.py`](emu/cpu.py), [`emu/isa.py`](emu/isa.py)) | todas as instruções usadas pela imagem, pilha, interrupções, leitura de flash (`F2rr`) |
+| GPIO e teclas | portas 5–C com direção (IOC) e pull-ups; a matriz de teclas 6×18 está ligada aos pinos, mas não foi validada |
+| Temporizador | TCC com estouro em RF.0 (o divisor real é desconhecido; só muda a escala de tempo) |
+| USB | EP0 completo pelo par RD/RE: enumeração, descritores, `SET_REPORT`/`GET_REPORT` |
+| EEPROM | 24Cxx por I2C em software (SDA = PA.3, SCL = PC.3); ajustes em `A0:00–0D` |
+| LEDs | tempo aceso de cada canal medido nos pinos, normalizado pelo tempo do grupo |
+
+`emu/desmonta.py [início] [fim]` desmonta qualquer trecho.
+
+Conferido contra o teclado real: os descritores HID das duas interfaces saem **idênticos** aos de `captures/descriptors/`; as strings são "SEMICO" / "USB Gaming Keyboard"; o brilho 0/2/4 dá 33/64/100%; o Music 2 acende 1 a 6 fileiras nos níveis `10`…`64`; o Music 0 é um dimmer que sobe até `80` e volta a cair. Tudo isso bate com as medições por webcam das seções acima.
+
+### Achados do firmware
+
+- **O display são 21 canais de PWM por software**, em `RAM[A0..B4]`, numa matriz 5×5 de GPIO (5 grupos de 3 linhas em PB/PA/P9 × linhas P5.2–6). Os efeitos, o Music e o Custom escrevem só nesses 21 bytes. O firmware trata os canais como uma grade de fileiras com 4, 4, 4, 3, 4 e 2 zonas.
+- **Music** (`07 23 45 67 89 MM LL 00`): `MM & 2 == 0` copia `LL` para as 21 zonas (valores acima de `80` são invertidos, daí o dimmer em triângulo); `MM & 2 != 0` acende de 0 a 6 grupos de zonas de baixo para cima, um a cada `0x10`, tudo a partir de `0x60`. Um temporizador (`RAM[EF]`) devolve o efeito normal quando os pacotes param.
+- **Não existe quadro por tecla nesta imagem.** Barras por coluna de tecla não saem dela; o máximo são colunas de zonas (4 bandas × 6 alturas).
+- Comandos do Feature Report 7 que o software oficial não usa neste modelo: `07 01 23 45 67` abre um envio para a EEPROM em `A2:00` (dados em pacotes `07 88` + 6 bytes, fim com `07 AB CD EF`); `07 76 54 32 10` abre outro em `A0:30` (pacotes `07 99`, fim `07 FE DC BA`); `07 F0 AA` liga um sinalizador cuja função não foi confirmada. Nenhum foi testado no teclado, e todos gravam na EEPROM.
+- **`07 EE DD` nunca deve ser enviado:** grava o marcador e deixa o teclado no bootloader até uma atualização completa terminar.
+
+### Patch de zonas ([`emu/patch_zonas.py`](emu/patch_zonas.py))
+
+65 palavras novas numa área de NOPs, mais um desvio no despacho de comandos. Acrescenta, com o mesmo temporizador do Music e sem gravar na EEPROM:
+
+```
+07 A0 p0 p1 p2 p3 p4 p5     quadro inteiro: 2 bits por zona (0 apagada, 1 fraca, 2 média, 3 cheia)
+07 A1 II v0 v1 v2 v3 v4     5 valores crus de PWM (00..80) a partir da zona II
+```
+
+No emulador o patch passa em todos os testes: os comandos originais continuam iguais, os quadros aparecem nos pinos com o brilho esperado, índices fora da faixa não escrevem fora de `A0..B4`.
+
+### Limites (importante antes de pensar em gravar)
+
+- **A imagem não é exatamente o firmware deste teclado.** Diferenças já vistas: ela se enumera como `1a2c:7f08` (o teclado é `7504`; o descritor fica no bootloader, que a atualização não regrava) e responde `07 01 00…` ao `GET_REPORT`, enquanto o teclado responde `07 00 04…`. O mesmo atualizador vem no pacote de outro teclado da mesma plataforma (AJAZZ AK992). É uma compilação irmã: mesmo protocolo e mesma lógica de Music, mas possivelmente outra fiação de LEDs.
+- No teclado real o preset Custom acende W, A, S, D, Esc e as setas uma a uma. Com 21 zonas isso só fecha se várias zonas forem de uma tecla só, ou se o firmware de fábrica tiver mais canais que esta imagem. Não dá para decidir sem o aparelho.
+- Por isso **nada aqui foi gravado no teclado, e não existe ferramenta de gravação**. Gravar esta imagem, com ou sem patch, pode deixar os LEDs errados ou o teclado preso no bootloader.
+- O canal 19 (zona de baixo à esquerda) é usado pelo firmware como LED indicador de modo quando está no cabo, então pisca sozinho.
+- Não modelado: rádio 2.4G/Bluetooth, endpoints de interrupção (relatórios de tecla) e o relógio real do chip.
