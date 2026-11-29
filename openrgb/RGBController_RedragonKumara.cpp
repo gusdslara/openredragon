@@ -25,8 +25,9 @@
     Music Visualizer modes are wired only, follow the bass of the
     default audio output (PulseAudio/PipeWire) and work while OpenRGB
     is running. Direct (wired only) is a level meter, not per key
-    color: the average brightness of its 6 LEDs is drawn by the
-    firmware as a bar of rows, so effect engines can drive it.
+    color: the tallest column of the left third of its 6x18 grid
+    (the bass, in audio effects) is drawn by the firmware as a bar
+    of rows, so effect engines can drive it.
 \*-------------------------------------------------------------------*/
 
 /*---------------------------------------------------------*\
@@ -51,17 +52,21 @@
 static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
 
 /*---------------------------------------------------------*\
-| Direct mode: the keyboard has no per key command, so the  |
-| zone is a column of 6 LEDs, one per key row, and their    |
-| average brightness is sent as the level of the Music bar  |
+| Direct mode: the keyboard has no per key command.  The    |
+| zone is a 6x18 grid shaped like the keys, so effects draw |
+| their whole frame; the height of its tallest column in    |
+| the left third is sent as the level of the Music bar      |
 | effect, which lights the rows from the bottom up.  The    |
 | level is resent to keep the firmware in the Music effect  |
 \*---------------------------------------------------------*/
 #define KUMARA_DIRECT_FLAG          0x20000
 #define KUMARA_DIRECT_ROWS          6
+#define KUMARA_DIRECT_COLS          18
+#define KUMARA_DIRECT_LEDS          (KUMARA_DIRECT_ROWS * KUMARA_DIRECT_COLS)
+#define KUMARA_DIRECT_BASS_COLS     (KUMARA_DIRECT_COLS / 3)
 #define KUMARA_DIRECT_KEEPALIVE_MS  100
 
-static unsigned int kumara_direct_map[KUMARA_DIRECT_ROWS] = { 0, 1, 2, 3, 4, 5 };
+static unsigned int kumara_direct_map[KUMARA_DIRECT_LEDS];
 
 struct kumara_mode_def
 {
@@ -187,17 +192,26 @@ void RGBController_RedragonKumara::SetupZones()
     zone rows_zone;
     rows_zone.name              = "Rows";
     rows_zone.type              = ZONE_TYPE_MATRIX;
-    rows_zone.leds_min          = KUMARA_DIRECT_ROWS;
-    rows_zone.leds_max          = KUMARA_DIRECT_ROWS;
-    rows_zone.leds_count        = KUMARA_DIRECT_ROWS;
-    rows_zone.matrix_map.Set(KUMARA_DIRECT_ROWS, 1, kumara_direct_map);
+    rows_zone.leds_min          = KUMARA_DIRECT_LEDS;
+    rows_zone.leds_max          = KUMARA_DIRECT_LEDS;
+    rows_zone.leds_count        = KUMARA_DIRECT_LEDS;
+
+    for(unsigned int i = 0; i < KUMARA_DIRECT_LEDS; i++)
+    {
+        kumara_direct_map[i]    = i;
+    }
+
+    rows_zone.matrix_map.Set(KUMARA_DIRECT_ROWS, KUMARA_DIRECT_COLS, kumara_direct_map);
     zones.push_back(rows_zone);
 
     for(unsigned int row = 0; row < KUMARA_DIRECT_ROWS; row++)
     {
-        led row_led;
-        row_led.name            = "Row " + std::to_string(row + 1);
-        leds.push_back(row_led);
+        for(unsigned int col = 0; col < KUMARA_DIRECT_COLS; col++)
+        {
+            led key_led;
+            key_led.name        = "Row " + std::to_string(row + 1) + " Column " + std::to_string(col + 1);
+            leds.push_back(key_led);
+        }
     }
 
     SetupColors();
@@ -210,19 +224,47 @@ void RGBController_RedragonKumara::DeviceUpdateLEDs()
         return;
     }
 
-    unsigned int total = 0;
-
-    for(unsigned int i = 0; i < colors.size(); i++)
+    if(colors.size() < KUMARA_DIRECT_LEDS)
     {
-        unsigned int red    = RGBGetRValue(colors[i]);
-        unsigned int green  = RGBGetGValue(colors[i]);
-        unsigned int blue   = RGBGetBValue(colors[i]);
-        unsigned int value  = (red > green) ? red : green;
-
-        total += (value > blue) ? value : blue;
+        return;
     }
 
-    unsigned char level = colors.empty() ? 0 : (unsigned char)(total * KUMARA_MUSIC_BARS_MAX / (255 * colors.size()));
+    /*-----------------------------------------------------*\
+    | Height of each column: brightest channel, summed      |
+    | over the 6 rows                                       |
+    \*-----------------------------------------------------*/
+    unsigned int column[KUMARA_DIRECT_COLS] = { 0 };
+
+    for(unsigned int row = 0; row < KUMARA_DIRECT_ROWS; row++)
+    {
+        for(unsigned int col = 0; col < KUMARA_DIRECT_COLS; col++)
+        {
+            RGBColor        color   = colors[row * KUMARA_DIRECT_COLS + col];
+            unsigned int    red     = RGBGetRValue(color);
+            unsigned int    green   = RGBGetGValue(color);
+            unsigned int    blue    = RGBGetBValue(color);
+            unsigned int    value   = (red > green) ? red : green;
+
+            column[col] += (value > blue) ? value : blue;
+        }
+    }
+
+    /*-----------------------------------------------------*\
+    | Level: the tallest column of the left third.  Audio   |
+    | effects draw the bass there, so the bar follows the   |
+    | beat; an even effect (Breathing) gives its brightness |
+    \*-----------------------------------------------------*/
+    unsigned int tallest = 0;
+
+    for(unsigned int col = 0; col < KUMARA_DIRECT_BASS_COLS; col++)
+    {
+        if(column[col] > tallest)
+        {
+            tallest = column[col];
+        }
+    }
+
+    unsigned char level = (unsigned char)(tallest * KUMARA_MUSIC_BARS_MAX / (255 * KUMARA_DIRECT_ROWS));
 
     direct_level = level;
 
