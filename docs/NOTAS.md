@@ -113,6 +113,8 @@ Código em [`openrgb/`](../openrgb/) (`Controllers/RedragonKumaraController` no 
 
 **Revisão (28/11/2026, a pedido do usuário):** o nível passou a ser a coluna mais alta do quadro inteiro, não só do terço do grave, para a barra do Kumara chegar à mesma altura do pico do espectro no HyperX. Compilado e rodado com o Audio Visualizer, mas o resultado não foi conferido pela webcam (quarto claro, LEDs invisíveis na imagem).
 
+**O Music não acende mais que o Static 4 (28/11/2026):** o usuário achou o Kumara mais forte nas batidas do Music. Medido no teclado real, quarto escuro, webcam a 5 quadros/s, mediana de cada etapa e só pixels sem saturar: nas teclas que a barra baixa acende, Static brilho 4 = 71,7, barra cheia (`0x64`) = 71,1, barra baixa (`0x20`) = 69,9, pulso (`0x80`) = 72,1; pixels saturados: Static 4761, barra cheia 4510, pulso 4528. Tudo dentro de ~3%, então não há um nível "acima do máximo": o Music desenha no mesmo teto de PWM do Static 4 (no emulador também: 99% nos dois). O pico que chama atenção é o contraste de sair do apagado para o máximo a cada batida. Ressalva: a webcam tem exposição automática, que pode mascarar diferenças pequenas.
+
 **Só um programa por vez no Music:** com o OpenRGB aberto num modo Music e o `tools/visualizer.py` mandando níveis ao mesmo tempo, o teclado saiu do barramento USB e voltou 4 s depois (28/11/2026, 20:31). Sozinho, o mesmo teste não deu erro. Depois de uma queda dessas o OpenRGB fica com o dispositivo antigo e precisa de "Rescan Devices" ou ser reaberto.
 
 **EEPROM:** os pacotes de nível do Music não são gravados. O que grava é o comando de modo, e os modos Music mandam um só (Static com o brilho escolhido) ao entrar no modo ou ao mudar o brilho.
