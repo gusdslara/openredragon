@@ -15,12 +15,29 @@
 #define KUMARA_AUDIO_RATE           44100
 
 /*---------------------------------------------------------*\
+| The level follows the bass (two cascaded one pole low     |
+| pass filters at about 200 Hz), where the beat is; the     |
+| loudness of the whole mix barely moves in most music      |
+\*---------------------------------------------------------*/
+#define KUMARA_AUDIO_LOWPASS        0.028f
+
+/*---------------------------------------------------------*\
 | Automatic gain: the level is relative to the loudest      |
 | recent interval, which decays slowly (per 33 ms); below   |
-| the floor (about -60 dBFS) it counts as silence           |
+| the floor (about -66 dBFS of bass) it counts as silence   |
 \*---------------------------------------------------------*/
-#define KUMARA_AUDIO_PEAK_DECAY     0.995f
-#define KUMARA_AUDIO_PEAK_FLOOR     0.001f
+#define KUMARA_AUDIO_PEAK_DECAY     0.997f
+#define KUMARA_AUDIO_PEAK_FLOOR     0.0005f
+
+/*---------------------------------------------------------*\
+| Contrast: half of the recent average level (about 1 s) is |
+| taken off, so sustained bass does not hold the effect     |
+| full and the beats stand out.  The level rises at once    |
+| and falls smoothly (per 33 ms)                            |
+\*---------------------------------------------------------*/
+#define KUMARA_AUDIO_AVERAGE_RATE   0.03f
+#define KUMARA_AUDIO_AVERAGE_CUT    0.5f
+#define KUMARA_AUDIO_FALL           0.6f
 
 #ifdef __linux__
 
@@ -58,7 +75,8 @@ RedragonKumaraAudio::RedragonKumaraAudio()
 {
     library = nullptr;
     stream  = nullptr;
-    peak    = KUMARA_AUDIO_PEAK_FLOOR;
+
+    Reset();
 }
 
 RedragonKumaraAudio::~RedragonKumaraAudio()
@@ -100,12 +118,21 @@ bool RedragonKumaraAudio::Open()
         return(false);
     }
 
-    peak = KUMARA_AUDIO_PEAK_FLOOR;
+    Reset();
 
     return(true);
 #else
     return(false);
 #endif
+}
+
+void RedragonKumaraAudio::Reset()
+{
+    peak        = KUMARA_AUDIO_PEAK_FLOOR;
+    average     = 0.0f;
+    value       = 0.0f;
+    lowpass[0]  = 0.0f;
+    lowpass[1]  = 0.0f;
 }
 
 void RedragonKumaraAudio::Close()
@@ -142,14 +169,17 @@ bool RedragonKumaraAudio::ReadLevel(unsigned int interval_ms, float* level)
 
     double sum = 0.0;
 
-    for(short sample : samples)
+    for(size_t i = 0; i < samples.size(); i++)
     {
-        sum += (double)sample * (double)sample;
+        lowpass[0] += KUMARA_AUDIO_LOWPASS * ((float)samples[i] - lowpass[0]);
+        lowpass[1] += KUMARA_AUDIO_LOWPASS * (lowpass[0] - lowpass[1]);
+
+        sum += (double)lowpass[1] * (double)lowpass[1];
     }
 
-    float rms = (float)(sqrt(sum / samples.size()) / 32768.0);
-
-    float decayed = peak * powf(KUMARA_AUDIO_PEAK_DECAY, interval_ms / 33.0f);
+    float rms       = (float)(sqrt(sum / samples.size()) / 32768.0);
+    float steps     = interval_ms / 33.0f;
+    float decayed   = peak * powf(KUMARA_AUDIO_PEAK_DECAY, steps);
 
     peak = (rms > decayed) ? rms : decayed;
 
@@ -158,7 +188,29 @@ bool RedragonKumaraAudio::ReadLevel(unsigned int interval_ms, float* level)
         peak = KUMARA_AUDIO_PEAK_FLOOR;
     }
 
-    *level = (rms < peak) ? (rms / peak) : 1.0f;
+    float loudness = (rms < KUMARA_AUDIO_PEAK_FLOOR) ? 0.0f : powf(rms / peak, 0.7f);
+
+    /*-----------------------------------------------------*\
+    | Take off part of the recent average and stretch what  |
+    | is left back to 0.0 - 1.0                             |
+    \*-----------------------------------------------------*/
+    float cut       = KUMARA_AUDIO_AVERAGE_CUT * average;
+    float contrast  = (loudness > cut) ? ((loudness - cut) / (1.0f - cut)) : 0.0f;
+
+    average += (1.0f - powf(1.0f - KUMARA_AUDIO_AVERAGE_RATE, steps)) * (loudness - average);
+
+    if(contrast >= value)
+    {
+        value = contrast;
+    }
+    else
+    {
+        float fall = powf(KUMARA_AUDIO_FALL, steps);
+
+        value = value * fall + contrast * (1.0f - fall);
+    }
+
+    *level = value;
 
     return(true);
 #else

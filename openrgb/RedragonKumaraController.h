@@ -43,16 +43,19 @@ enum
 /*---------------------------------------------------------*\
 | Music effects drawn by the firmware from an audio level   |
 | sent by the host (wired only).  Level at which the whole  |
-| keyboard is lit: 0x28 for Center, 0x64 for Bars (6 rows)  |
+| keyboard is lit: 0x28 for Center, 0x64 for Bars (6 rows). |
+| Pulse dims the whole keyboard, brightest at level 0x80    |
 \*---------------------------------------------------------*/
 enum
 {
+    KUMARA_MUSIC_PULSE              = 0x00,
     KUMARA_MUSIC_CENTER             = 0x01,
     KUMARA_MUSIC_BARS               = 0x02,
 };
 
 #define KUMARA_MUSIC_CENTER_MAX 0x28
 #define KUMARA_MUSIC_BARS_MAX   0x64
+#define KUMARA_MUSIC_PULSE_MAX  0x80
 
 #define KUMARA_BRIGHTNESS_MIN   0x00
 #define KUMARA_BRIGHTNESS_MAX   0x04

@@ -27,14 +27,20 @@ public:
 
     /*-----------------------------------------------------*\
     | Blocks for interval_ms of audio and returns its       |
-    | loudness as 0.0 - 1.0, relative to the recent peak.   |
+    | bass level as 0.0 - 1.0, relative to the recent peak  |
+    | and with the beats brought out.                       |
     | Returns false if the audio stream was lost.           |
     \*-----------------------------------------------------*/
     bool    ReadLevel(unsigned int interval_ms, float* level);
 
 private:
+    void    Reset();
+
     void*               library;
     void*               stream;
     float               peak;
+    float               average;
+    float               value;
+    float               lowpass[2];
     std::vector<short>  samples;
 };

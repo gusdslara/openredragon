@@ -23,8 +23,9 @@
     @detectors DetectRedragonKumara
     @comment Hardware effects only, in the fixed rainbow colors of
     the LEDs (no color selection). Wired and 2.4G dongle. The two
-    Music Visualizer modes are wired only, follow the default audio
-    output (PulseAudio/PipeWire) and work while OpenRGB is running.
+    Music Visualizer modes are wired only, follow the bass of the
+    default audio output (PulseAudio/PipeWire) and work while OpenRGB
+    is running.
 \*-------------------------------------------------------------------*/
 
 /*---------------------------------------------------------*\
@@ -40,12 +41,13 @@
 
 /*---------------------------------------------------------*\
 | Music modes: value is the Music effect with this flag     |
-| set.  Speed selects the update interval, as the           |
-| "Frequency Rate" of the vendor software (99/66/33 ms)     |
+| set.  Speed selects the update interval: the three of the |
+| "Frequency Rate" of the vendor software and a faster one  |
 \*---------------------------------------------------------*/
 #define KUMARA_MUSIC_FLAG       0x10000
-#define KUMARA_MUSIC_SPEED_MAX  2
-#define KUMARA_MUSIC_INTERVAL(speed) (99 - 33 * (speed))
+#define KUMARA_MUSIC_SPEED_MAX  3
+
+static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
 
 struct kumara_mode_def
 {
@@ -80,6 +82,7 @@ static const kumara_mode_def kumara_modes[] =
     { "Off",                        KUMARA_VALUE(KUMARA_MODE_CUSTOM, KUMARA_SLOT_OFF),    0                        },
     { "Music Visualizer 1 (Center)", KUMARA_MUSIC_FLAG | KUMARA_MUSIC_CENTER,            MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Music Visualizer 2 (Bars)",   KUMARA_MUSIC_FLAG | KUMARA_MUSIC_BARS,              MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
+    { "Music Visualizer 3 (Pulse)",  KUMARA_MUSIC_FLAG | KUMARA_MUSIC_PULSE,             MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
 };
 
 RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraController* controller_ptr)
@@ -89,7 +92,7 @@ RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraControl
     music_thread_running    = false;
     music_effect            = KUMARA_MUSIC_CENTER;
     music_level_max         = KUMARA_MUSIC_CENTER_MAX;
-    music_interval_ms       = KUMARA_MUSIC_INTERVAL(KUMARA_MUSIC_SPEED_MAX);
+    music_interval_ms       = kumara_music_intervals[KUMARA_MUSIC_SPEED_MAX];
     music_brightness        = -1;
 
     name                    = controller->GetNameString();
@@ -184,8 +187,22 @@ void RGBController_RedragonKumara::DeviceUpdateMode()
     if(m.value & KUMARA_MUSIC_FLAG)
     {
         music_effect        = m.value & 0xFF;
-        music_level_max     = (music_effect == KUMARA_MUSIC_BARS) ? KUMARA_MUSIC_BARS_MAX : KUMARA_MUSIC_CENTER_MAX;
-        music_interval_ms   = KUMARA_MUSIC_INTERVAL((m.speed > KUMARA_MUSIC_SPEED_MAX) ? KUMARA_MUSIC_SPEED_MAX : m.speed);
+        music_interval_ms   = kumara_music_intervals[(m.speed > KUMARA_MUSIC_SPEED_MAX) ? KUMARA_MUSIC_SPEED_MAX : m.speed];
+
+        switch(music_effect)
+        {
+            case KUMARA_MUSIC_BARS:
+                music_level_max = KUMARA_MUSIC_BARS_MAX;
+                break;
+
+            case KUMARA_MUSIC_PULSE:
+                music_level_max = KUMARA_MUSIC_PULSE_MAX;
+                break;
+
+            default:
+                music_level_max = KUMARA_MUSIC_CENTER_MAX;
+                break;
+        }
 
         /*-------------------------------------------------*\
         | The Music effect uses the brightness of the last  |
