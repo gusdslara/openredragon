@@ -45,4 +45,11 @@ private:
     std::atomic<unsigned char>  music_level_max;
     std::atomic<unsigned int>   music_interval_ms;
     int                         music_brightness;
+
+    /*-----------------------------------------------------*\
+    | Direct mode: level of the row bar, kept alive by the  |
+    | same thread                                           |
+    \*-----------------------------------------------------*/
+    std::atomic<bool>           direct_active;
+    std::atomic<unsigned char>  direct_level;
 };
