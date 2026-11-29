@@ -25,8 +25,8 @@
     Music Visualizer modes are wired only, follow the bass of the
     default audio output (PulseAudio/PipeWire) and work while OpenRGB
     is running. Direct (wired only) is a level meter, not per key
-    color: the tallest column of the left third of its 6x18 grid
-    (the bass, in audio effects) is drawn by the firmware as a bar
+    color: the tallest column of its 6x18 grid (the peak of the
+    spectrum, in audio effects) is drawn by the firmware as a bar
     of rows, so effect engines can drive it.
 \*-------------------------------------------------------------------*/
 
@@ -54,8 +54,8 @@ static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
 /*---------------------------------------------------------*\
 | Direct mode: the keyboard has no per key command.  The    |
 | zone is a 6x18 grid shaped like the keys, so effects draw |
-| their whole frame; the height of its tallest column in    |
-| the left third is sent as the level of the Music bar      |
+| their whole frame; the height of its tallest column is    |
+| sent as the level of the Music bar                        |
 | effect, which lights the rows from the bottom up.  The    |
 | level is resent to keep the firmware in the Music effect  |
 \*---------------------------------------------------------*/
@@ -63,7 +63,6 @@ static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
 #define KUMARA_DIRECT_ROWS          6
 #define KUMARA_DIRECT_COLS          18
 #define KUMARA_DIRECT_LEDS          (KUMARA_DIRECT_ROWS * KUMARA_DIRECT_COLS)
-#define KUMARA_DIRECT_BASS_COLS     (KUMARA_DIRECT_COLS / 3)
 #define KUMARA_DIRECT_KEEPALIVE_MS  100
 
 static unsigned int kumara_direct_map[KUMARA_DIRECT_LEDS];
@@ -250,13 +249,13 @@ void RGBController_RedragonKumara::DeviceUpdateLEDs()
     }
 
     /*-----------------------------------------------------*\
-    | Level: the tallest column of the left third.  Audio   |
-    | effects draw the bass there, so the bar follows the   |
-    | beat; an even effect (Breathing) gives its brightness |
+    | Level: the tallest column, so the bar reaches the     |
+    | same height as the peak of an audio spectrum on a per |
+    | key keyboard; an even effect gives its brightness     |
     \*-----------------------------------------------------*/
     unsigned int tallest = 0;
 
-    for(unsigned int col = 0; col < KUMARA_DIRECT_BASS_COLS; col++)
+    for(unsigned int col = 0; col < KUMARA_DIRECT_COLS; col++)
     {
         if(column[col] > tallest)
         {
