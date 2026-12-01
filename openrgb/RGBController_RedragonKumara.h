@@ -31,6 +31,7 @@ public:
 private:
     void        StartMusic();
     void        StopMusic();
+    void        SetMusicBase(unsigned char fw_mode, unsigned char brightness, unsigned char speed);
     void        MusicThreadFunction();
 
     RedragonKumaraController*   controller;
@@ -44,7 +45,14 @@ private:
     std::atomic<unsigned char>  music_effect;
     std::atomic<unsigned char>  music_level_max;
     std::atomic<unsigned int>   music_interval_ms;
-    int                         music_brightness;
+    int                         music_base;
+
+    /*-----------------------------------------------------*\
+    | Music + reactive modes: after a while of silence no   |
+    | level is sent, so the firmware goes back to the base  |
+    | (reactive) mode and key presses light up again        |
+    \*-----------------------------------------------------*/
+    std::atomic<bool>           music_rest_on_silence;
 
     /*-----------------------------------------------------*\
     | Direct mode: level of the row bar, kept alive by the  |

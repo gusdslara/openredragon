@@ -21,10 +21,12 @@
     @effects :white_check_mark:
     @detectors DetectRedragonKumara
     @comment Hardware effects only, in the fixed rainbow colors of
-    the LEDs (no color selection). Wired and 2.4G dongle. The two
+    the LEDs (no color selection). Wired and 2.4G dongle. The
     Music Visualizer modes are wired only, follow the bass of the
     default audio output (PulseAudio/PipeWire) and work while OpenRGB
-    is running. Direct (wired only) is a level meter, not per key
+    is running. The "Music Bars + ..." modes draw the bars while
+    something plays and fall back to a reactive effect after 2 s
+    of silence (the firmware cannot show both at once). Direct (wired only) is a level meter, not per key
     color: the tallest column of its 6x18 grid (the peak of the
     spectrum, in audio effects) is drawn by the firmware as a bar
     of rows, so effect engines can drive it.
@@ -50,6 +52,17 @@
 #define KUMARA_MUSIC_SPEED_MAX  3
 
 static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
+
+/*---------------------------------------------------------*\
+| Music + reactive: value also carries the base mode in     |
+| bits 8-15.  Speed is the speed of the base effect, levels |
+| go every 33 ms.  After KUMARA_REST_SILENCE_MS of silence  |
+| no level is sent and the firmware returns to the base     |
+| mode by itself about 1 s later                            |
+\*---------------------------------------------------------*/
+#define KUMARA_REST_FLAG            0x40000
+#define KUMARA_REST_INTERVAL_MS     33
+#define KUMARA_REST_SILENCE_MS      2000
 
 /*---------------------------------------------------------*\
 | Direct mode: the keyboard has no per key command.  The    |
@@ -101,6 +114,9 @@ static const kumara_mode_def kumara_modes[] =
     { "Music Visualizer 1 (Center)", KUMARA_MUSIC_FLAG | KUMARA_MUSIC_CENTER,            MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Music Visualizer 2 (Bars)",   KUMARA_MUSIC_FLAG | KUMARA_MUSIC_BARS,              MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Music Visualizer 3 (Pulse)",  KUMARA_MUSIC_FLAG | KUMARA_MUSIC_PULSE,             MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
+    { "Music Bars + Dripping Ripples", KUMARA_MUSIC_FLAG | KUMARA_REST_FLAG | (KUMARA_MODE_DRIPPING_RIPPLES << 8) | KUMARA_MUSIC_BARS, MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED },
+    { "Music Bars + Ripples Shining", KUMARA_MUSIC_FLAG | KUMARA_REST_FLAG | (KUMARA_MODE_RIPPLES_SHINING << 8) | KUMARA_MUSIC_BARS, MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED },
+    { "Music Bars + Shadow Disappear", KUMARA_MUSIC_FLAG | KUMARA_REST_FLAG | (KUMARA_MODE_SHADOW_DISAPPEAR << 8) | KUMARA_MUSIC_BARS, MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED },
 };
 
 RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraController* controller_ptr)
@@ -111,7 +127,8 @@ RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraControl
     music_effect            = KUMARA_MUSIC_CENTER;
     music_level_max         = KUMARA_MUSIC_CENTER_MAX;
     music_interval_ms       = kumara_music_intervals[KUMARA_MUSIC_SPEED_MAX];
-    music_brightness        = -1;
+    music_base              = -1;
+    music_rest_on_silence   = false;
     direct_active           = false;
     direct_level            = 0;
 
@@ -135,6 +152,7 @@ RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraControl
     for(const kumara_mode_def& def : kumara_modes)
     {
         bool music = (def.value & KUMARA_MUSIC_FLAG) != 0;
+        bool rest  = (def.value & KUMARA_REST_FLAG)  != 0;
 
         /*-------------------------------------------------*\
         | The dongle has no command for the Music level     |
@@ -160,8 +178,10 @@ RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraControl
         if(def.flags & MODE_FLAG_HAS_SPEED)
         {
             new_mode.speed_min      = KUMARA_SPEED_MIN;
-            new_mode.speed_max      = music ? KUMARA_MUSIC_SPEED_MAX : KUMARA_SPEED_MAX;
-            new_mode.speed          = music ? KUMARA_MUSIC_SPEED_MAX : 3;
+            bool music_speed        = music && !rest;
+
+            new_mode.speed_max      = music_speed ? KUMARA_MUSIC_SPEED_MAX : KUMARA_SPEED_MAX;
+            new_mode.speed          = music_speed ? KUMARA_MUSIC_SPEED_MAX : 3;
         }
 
         modes.push_back(new_mode);
@@ -289,13 +309,10 @@ void RGBController_RedragonKumara::DeviceUpdateMode()
         /*-------------------------------------------------*\
         | Full brightness base, as for the Music modes      |
         \*-------------------------------------------------*/
-        if(music_brightness != KUMARA_BRIGHTNESS_MAX)
-        {
-            music_brightness = KUMARA_BRIGHTNESS_MAX;
-            controller->SetMode(KUMARA_MODE_STATIC, KUMARA_BRIGHTNESS_MAX, 3);
-        }
+        SetMusicBase(KUMARA_MODE_STATIC, KUMARA_BRIGHTNESS_MAX, 3);
 
-        direct_active = true;
+        music_rest_on_silence   = false;
+        direct_active           = true;
 
         StartMusic();
         DeviceUpdateLEDs();
@@ -306,8 +323,9 @@ void RGBController_RedragonKumara::DeviceUpdateMode()
 
     if(m.value & KUMARA_MUSIC_FLAG)
     {
+        bool rest           = (m.value & KUMARA_REST_FLAG) != 0;
+
         music_effect        = m.value & 0xFF;
-        music_interval_ms   = kumara_music_intervals[(m.speed > KUMARA_MUSIC_SPEED_MAX) ? KUMARA_MUSIC_SPEED_MAX : m.speed];
 
         switch(music_effect)
         {
@@ -327,13 +345,22 @@ void RGBController_RedragonKumara::DeviceUpdateMode()
         /*-------------------------------------------------*\
         | The Music effect uses the brightness of the last  |
         | mode set, and the keyboard returns to that mode   |
-        | when the levels stop (OpenRGB closed): use Static |
+        | when the levels stop (silence in the Ripples      |
+        | modes, OpenRGB closed): Static, or the reactive   |
+        | base effect                                       |
         \*-------------------------------------------------*/
-        if(music_brightness != (int)m.brightness)
+        if(rest)
         {
-            music_brightness = m.brightness;
-            controller->SetMode(KUMARA_MODE_STATIC, m.brightness, 3);
+            music_interval_ms   = KUMARA_REST_INTERVAL_MS;
+            SetMusicBase((m.value >> 8) & 0xFF, m.brightness, m.speed);
         }
+        else
+        {
+            music_interval_ms   = kumara_music_intervals[(m.speed > KUMARA_MUSIC_SPEED_MAX) ? KUMARA_MUSIC_SPEED_MAX : m.speed];
+            SetMusicBase(KUMARA_MODE_STATIC, m.brightness, 3);
+        }
+
+        music_rest_on_silence = rest;
 
         StartMusic();
         return;
@@ -368,7 +395,23 @@ void RGBController_RedragonKumara::StopMusic()
         music_thread            = nullptr;
     }
 
-    music_brightness = -1;
+    music_base              = -1;
+    music_rest_on_silence   = false;
+}
+
+void RGBController_RedragonKumara::SetMusicBase(unsigned char fw_mode, unsigned char brightness, unsigned char speed)
+{
+    /*-----------------------------------------------------*\
+    | Mode commands are saved to the EEPROM: send only when |
+    | the base changes                                      |
+    \*-----------------------------------------------------*/
+    int base = (fw_mode << 16) | (brightness << 8) | speed;
+
+    if(music_base != base)
+    {
+        music_base = base;
+        controller->SetMode(fw_mode, brightness, speed);
+    }
 }
 
 void RGBController_RedragonKumara::MusicThreadFunction()
@@ -376,6 +419,7 @@ void RGBController_RedragonKumara::MusicThreadFunction()
     RedragonKumaraAudio audio;
     bool                opened  = false;
     bool                warned  = false;
+    unsigned int        quiet_ms = 0;
 
     while(music_thread_running)
     {
@@ -416,12 +460,33 @@ void RGBController_RedragonKumara::MusicThreadFunction()
             }
         }
 
-        float level = 0.0f;
+        float           level       = 0.0f;
+        bool            silent      = false;
+        unsigned int    interval    = music_interval_ms;
 
-        if(!audio.ReadLevel(music_interval_ms, &level))
+        if(!audio.ReadLevel(interval, &level, &silent))
         {
             audio.Close();
             opened = false;
+            continue;
+        }
+
+        /*-------------------------------------------------*\
+        | Ripples modes: stop sending in long silence, the  |
+        | firmware then returns to the reactive base mode;  |
+        | the first sound brings the bars back at once      |
+        \*-------------------------------------------------*/
+        if(silent)
+        {
+            quiet_ms = (quiet_ms < KUMARA_REST_SILENCE_MS) ? quiet_ms + interval : quiet_ms;
+        }
+        else
+        {
+            quiet_ms = 0;
+        }
+
+        if(music_rest_on_silence && quiet_ms >= KUMARA_REST_SILENCE_MS)
+        {
             continue;
         }
 

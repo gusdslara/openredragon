@@ -28,10 +28,11 @@ public:
     /*-----------------------------------------------------*\
     | Blocks for interval_ms of audio and returns its       |
     | bass level as 0.0 - 1.0, relative to the recent peak  |
-    | and with the beats brought out.                       |
+    | and with the beats brought out.  silent (optional) is |
+    | set when the whole band is below about -60 dBFS.      |
     | Returns false if the audio stream was lost.           |
     \*-----------------------------------------------------*/
-    bool    ReadLevel(unsigned int interval_ms, float* level);
+    bool    ReadLevel(unsigned int interval_ms, float* level, bool* silent = nullptr);
 
 private:
     void    Reset();

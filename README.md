@@ -71,7 +71,7 @@ python3 tools/espectro.py --destino tela
 
 ## OpenRGB controller
 
-[`openrgb/`](openrgb/) is a controller for OpenRGB (`Controllers/RedragonKumaraController`). It detects both the cable and the dongle and exposes the hardware effects with brightness and speed. Wired, it adds two Music Visualizer modes that follow the default audio output (PulseAudio/PipeWire, `libpulse-simple` loaded at runtime) while OpenRGB is running.
+[`openrgb/`](openrgb/) is a controller for OpenRGB (`Controllers/RedragonKumaraController`). It detects both the cable and the dongle and exposes the hardware effects with brightness and speed. Wired, it adds two Music Visualizer modes that follow the default audio output (PulseAudio/PipeWire, `libpulse-simple` loaded at runtime) while OpenRGB is running. Three more, **Music Bars + Dripping Ripples**, **Music Bars + Ripples Shining** and **Music Bars + Shadow Disappear**, draw the bars while something plays and fall back to that reactive effect after 2 s of silence, so the keys still light up when pressed (the firmware cannot show both at once).
 
 A ready-to-build tree is on the `redragon-kumara` branch of [gusdslara/OpenRGB](https://github.com/gusdslara/OpenRGB). To build it from an OpenRGB checkout instead:
 

@@ -39,6 +39,11 @@
 #define KUMARA_AUDIO_AVERAGE_CUT    0.5f
 #define KUMARA_AUDIO_FALL           0.6f
 
+/*---------------------------------------------------------*\
+| Whole band RMS under this (about -60 dBFS) is silence     |
+\*---------------------------------------------------------*/
+#define KUMARA_AUDIO_SILENCE        0.001f
+
 #ifdef __linux__
 
 #include <dlfcn.h>
@@ -152,7 +157,7 @@ void RedragonKumaraAudio::Close()
 #endif
 }
 
-bool RedragonKumaraAudio::ReadLevel(unsigned int interval_ms, float* level)
+bool RedragonKumaraAudio::ReadLevel(unsigned int interval_ms, float* level, bool* silent)
 {
 #ifdef __linux__
     if(stream == nullptr)
@@ -168,9 +173,12 @@ bool RedragonKumaraAudio::ReadLevel(unsigned int interval_ms, float* level)
     }
 
     double sum = 0.0;
+    double raw = 0.0;
 
     for(size_t i = 0; i < samples.size(); i++)
     {
+        raw += (double)samples[i] * (double)samples[i];
+
         lowpass[0] += KUMARA_AUDIO_LOWPASS * ((float)samples[i] - lowpass[0]);
         lowpass[1] += KUMARA_AUDIO_LOWPASS * (lowpass[0] - lowpass[1]);
 
@@ -212,10 +220,16 @@ bool RedragonKumaraAudio::ReadLevel(unsigned int interval_ms, float* level)
 
     *level = value;
 
+    if(silent != nullptr)
+    {
+        *silent = (sqrt(raw / samples.size()) / 32768.0) < KUMARA_AUDIO_SILENCE;
+    }
+
     return(true);
 #else
     (void)interval_ms;
     (void)level;
+    (void)silent;
 
     return(false);
 #endif
