@@ -1,19 +1,20 @@
 # Windows em Docker (dockur/windows) para rodar o software oficial da Redragon.
 # Subir:   docker compose -f vm/compose.yml up -d     → abrir http://localhost:8006
 # Parar:   docker compose -f vm/compose.yml down
-# Trocar cabo ↔ dongle: ajuste KBD_PID (7504 = cabo, 7fff = dongle 2.4G) e suba de novo.
+# Dispositivo repassado: USB_VID/USB_PID (padrão: teclado com fio 1a2c:7504).
+#   Teclado dongle: USB_PID=7fff   Mouse M813 (bootloader): USB_VID=25a7 USB_PID=fabc
 services:
   windows:
     image: dockurr/windows
     container_name: openredragon-win
     environment:
       VERSION: "10l"          # Windows 10 LTSC: mais leve; ISO baixada automaticamente
-      RAM_SIZE: "4G"
+      RAM_SIZE: "${VM_RAM:-4G}"
       CPU_CORES: "4"
       DISK_SIZE: "40G"
       LANGUAGE: "Portuguese"
       # placa de som virtual (sem saída real) para o modo Music ter áudio para analisar
-      ARGUMENTS: "-device usb-host,vendorid=0x1a2c,productid=0x${KBD_PID:-7504} -audiodev none,id=snd0 -device ich9-intel-hda -device hda-output,audiodev=snd0"
+      ARGUMENTS: "-device usb-host,vendorid=0x${USB_VID:-1a2c},productid=0x${USB_PID:-${KBD_PID:-7504}} -audiodev none,id=snd0 -device ich9-intel-hda -device hda-output,audiodev=snd0"
     devices:
       - /dev/kvm
       - /dev/net/tun

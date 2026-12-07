@@ -83,6 +83,21 @@ cd /path/to/OpenRGB && mkdir -p build && cd build && qmake6 ../OpenRGB.pro CONFI
 
 This controller is not part of upstream OpenRGB.
 
+## Mouse: Redragon M813 RGB PRO (work in progress)
+
+| Device | USB ID | Interface used |
+|---|---|---|
+| Mouse, wired | `25a7:fa7b` | if1, usage page `0xFF02`, Feature report 8 (17 bytes) out, Input report 9 in |
+| Mouse, 2.4G receiver | `25a7:fa7c` | same |
+| CompX bootloader | `25a7:fabc` | Feature report 6 / Input report 7 (48 bytes) |
+
+Areson / CompX CX52850 platform, the same protocol as the Redragon M693 documented by [redragon-mouse-linux](https://github.com/rajchauhan28/redragon-mouse-linux): `08 CMD 00 AH AL LEN D0..D9 CHK`, `CHK = 0x55 - sum`, command `07` writes configuration memory, `08` reads it, `0A` is an unsolicited event when the DPI button is pressed. Main lighting group at `0xA0` (bottom LED), DPI stage colors at `0x2C` (the scroll wheel shows the active stage's color).
+
+[`openrgb/RedragonM813Controller/`](openrgb/RedragonM813Controller/) adds two OpenRGB devices: the bottom LED (hardware effects, Direct for the Effects plugin, Music) and the DPI stage colors. Pressing the DPI button shows the new stage color on the bottom LED for 1.2 s, then it returns to the current effect. Copy it to `Controllers/RedragonM813Controller` and remove `0xFA7B`/`0xFA7C` from `AresonControllerDetect.cpp`, which otherwise detects the same mouse as "M914 NIX".
+
+- The mouse has no live color command: every write goes to flash (about 80 ms each). Direct and Music only write when the color changes, at most every 100 ms, but long sessions of software effects still wear the flash.
+- **Never send commands `0x0B`, `0x0C` or `0x0D`.** One of them puts the mouse in the CompX bootloader, and it only leaves after a full firmware flash. See [`captures/m813/BOOTLOADER.md`](captures/m813/BOOTLOADER.md).
+
 ## Repository layout
 
 | Path | Contents |

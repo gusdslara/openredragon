@@ -1,0 +1,17 @@
+/dev/hidraw3
+0000: 01 54 03 52 02 53 00 55 00 55 01 54 09 09 00 43
+0010: 23 23 00 0f 4f 4f 00 b7 9f 9f 00 17 03 03 44 0b
+0020: 07 07 88 bf 07 07 88 bf 07 07 88 bf ff 00 00 56
+0030: 00 00 ff 56 ff 00 ff 57 ff ff 00 57 00 ff ff 57
+0040: ff 00 ff 57 ff 00 ff 57 ff 00 ff 57 01 54 80 d5
+0050: 04 51 00 55 ff 00 ff 57 00 55 80 d5 03 52 00 55
+0060: 01 01 00 53 01 02 00 52 01 04 00 50 01 08 00 4c
+0070: 01 10 00 44 02 01 00 52 03 01 00 51 03 02 00 50
+0080: 04 0a 03 44 02 02 00 51 00 00 00 55 00 00 00 55
+0090: 00 00 00 55 00 00 00 55 00 00 00 55 00 00 00 55
+00a0: 03 00 00 00 28 ff 2b 00 55 08 4d 00 55 06 4f 00
+00b0: 55 00 55 00 55 ff ff ff ff ff ff ff ff ff ff ff
+00c0: ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+00d0: ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+00e0: ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+00f0: ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
