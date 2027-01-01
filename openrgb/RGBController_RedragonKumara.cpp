@@ -3,6 +3,8 @@
 |                                                           |
 |   RGBController for Redragon Kumara Elite Pro (K552-KRS)  |
 |                                                           |
+|   Gustavo Lara (gusdslara)                    27 Nov 2026 |
+|                                                           |
 |   This file is part of the OpenRGB project                |
 |   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
@@ -17,19 +19,15 @@
     @category Keyboard
     @type USB
     @save :white_check_mark:
-    @direct :o:
+    @direct :white_check_mark:
     @effects :white_check_mark:
     @detectors DetectRedragonKumara
-    @comment Hardware effects only, in the fixed rainbow colors of
-    the LEDs (no color selection). Wired and 2.4G dongle. The
-    Music Visualizer modes are wired only, follow the bass of the
-    default audio output (PulseAudio/PipeWire) and work while OpenRGB
-    is running. The "Music Bars + ..." modes draw the bars while
-    something plays and fall back to a reactive effect after 2 s
-    of silence (the firmware cannot show both at once). Direct (wired only) is a level meter, not per key
-    color: the tallest column of its 6x18 grid (the peak of the
-    spectrum, in audio effects) is drawn by the firmware as a bar
-    of rows, so effect engines can drive it.
+    @comment The LEDs have fixed colors. The Music modes (wired,
+        Linux) follow the bass of the default audio output while
+        OpenRGB is running. Direct (wired) is a level meter, not per
+        key color: the tallest column of its 6x18 grid is drawn by
+        the firmware as a bar of rows. Entering Direct or a Music
+        mode replaces the effect saved in the keyboard.
 \*-------------------------------------------------------------------*/
 
 /*---------------------------------------------------------*\
@@ -68,9 +66,9 @@ static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
 | Direct mode: the keyboard has no per key command.  The    |
 | zone is a 6x18 grid shaped like the keys, so effects draw |
 | their whole frame; the height of its tallest column is    |
-| sent as the level of the Music bar                        |
-| effect, which lights the rows from the bottom up.  The    |
-| level is resent to keep the firmware in the Music effect  |
+| sent as the level of the Music bar effect, which lights   |
+| the rows from the bottom up.  The level is resent to keep |
+| the firmware in the Music effect                          |
 \*---------------------------------------------------------*/
 #define KUMARA_DIRECT_FLAG          0x20000
 #define KUMARA_DIRECT_ROWS          6
@@ -78,7 +76,10 @@ static const unsigned int kumara_music_intervals[] = { 99, 66, 33, 16 };
 #define KUMARA_DIRECT_LEDS          (KUMARA_DIRECT_ROWS * KUMARA_DIRECT_COLS)
 #define KUMARA_DIRECT_KEEPALIVE_MS  100
 
-static unsigned int kumara_direct_map[KUMARA_DIRECT_LEDS];
+/*---------------------------------------------------------*\
+| Wait after a failed write, e.g. keyboard unplugged        |
+\*---------------------------------------------------------*/
+#define KUMARA_RETRY_MS             500
 
 struct kumara_mode_def
 {
@@ -111,13 +112,17 @@ static const kumara_mode_def kumara_modes[] =
     { "Sine Wave",                  KUMARA_MODE_SINE_WAVE,          MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Custom (WASD preset)",       KUMARA_VALUE(KUMARA_MODE_CUSTOM, KUMARA_SLOT_PRESET), MODE_FLAG_HAS_BRIGHTNESS },
     { "Off",                        KUMARA_VALUE(KUMARA_MODE_CUSTOM, KUMARA_SLOT_OFF),    0                        },
+#ifdef __linux__
     { "Music Visualizer 1 (Center)", KUMARA_MUSIC_FLAG | KUMARA_MUSIC_CENTER,            MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Music Visualizer 2 (Bars)",   KUMARA_MUSIC_FLAG | KUMARA_MUSIC_BARS,              MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Music Visualizer 3 (Pulse)",  KUMARA_MUSIC_FLAG | KUMARA_MUSIC_PULSE,             MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED  },
     { "Music Bars + Dripping Ripples", KUMARA_MUSIC_FLAG | KUMARA_REST_FLAG | (KUMARA_MODE_DRIPPING_RIPPLES << 8) | KUMARA_MUSIC_BARS, MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED },
     { "Music Bars + Ripples Shining", KUMARA_MUSIC_FLAG | KUMARA_REST_FLAG | (KUMARA_MODE_RIPPLES_SHINING << 8) | KUMARA_MUSIC_BARS, MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED },
     { "Music Bars + Shadow Disappear", KUMARA_MUSIC_FLAG | KUMARA_REST_FLAG | (KUMARA_MODE_SHADOW_DISAPPEAR << 8) | KUMARA_MUSIC_BARS, MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED },
+#endif
 };
+
+#define KUMARA_MODE_COUNT   (sizeof(kumara_modes) / sizeof(kumara_modes[0]))
 
 RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraController* controller_ptr)
 {
@@ -149,10 +154,11 @@ RGBController_RedragonKumara::RGBController_RedragonKumara(RedragonKumaraControl
         modes.push_back(direct_mode);
     }
 
-    for(const kumara_mode_def& def : kumara_modes)
+    for(unsigned int mode_idx = 0; mode_idx < KUMARA_MODE_COUNT; mode_idx++)
     {
-        bool music = (def.value & KUMARA_MUSIC_FLAG) != 0;
-        bool rest  = (def.value & KUMARA_REST_FLAG)  != 0;
+        const kumara_mode_def&  def     = kumara_modes[mode_idx];
+        bool                    music   = (def.value & KUMARA_MUSIC_FLAG) != 0;
+        bool                    rest    = (def.value & KUMARA_REST_FLAG)  != 0;
 
         /*-------------------------------------------------*\
         | The dongle has no command for the Music level     |
@@ -215,12 +221,14 @@ void RGBController_RedragonKumara::SetupZones()
     rows_zone.leds_max          = KUMARA_DIRECT_LEDS;
     rows_zone.leds_count        = KUMARA_DIRECT_LEDS;
 
+    unsigned int direct_map[KUMARA_DIRECT_LEDS];
+
     for(unsigned int i = 0; i < KUMARA_DIRECT_LEDS; i++)
     {
-        kumara_direct_map[i]    = i;
+        direct_map[i]           = i;
     }
 
-    rows_zone.matrix_map.Set(KUMARA_DIRECT_ROWS, KUMARA_DIRECT_COLS, kumara_direct_map);
+    rows_zone.matrix_map.Set(KUMARA_DIRECT_ROWS, KUMARA_DIRECT_COLS, direct_map);
     zones.push_back(rows_zone);
 
     for(unsigned int row = 0; row < KUMARA_DIRECT_ROWS; row++)
@@ -245,6 +253,16 @@ void RGBController_RedragonKumara::DeviceUpdateLEDs()
 
     if(colors.size() < KUMARA_DIRECT_LEDS)
     {
+        return;
+    }
+
+    /*-----------------------------------------------------*\
+    | Direct is the default mode, so colors can arrive      |
+    | before any mode update: enter it first                |
+    \*-----------------------------------------------------*/
+    if(!direct_active)
+    {
+        DeviceUpdateMode();
         return;
     }
 
@@ -283,7 +301,10 @@ void RGBController_RedragonKumara::DeviceUpdateLEDs()
         }
     }
 
-    unsigned char level = (unsigned char)(tallest * KUMARA_MUSIC_BARS_MAX / (255 * KUMARA_DIRECT_ROWS));
+    /*-----------------------------------------------------*\
+    | The vendor software only sends even levels            |
+    \*-----------------------------------------------------*/
+    unsigned char level = (unsigned char)(tallest * KUMARA_MUSIC_BARS_MAX / (255 * KUMARA_DIRECT_ROWS)) & 0xFE;
 
     direct_level = level;
 
@@ -409,8 +430,7 @@ void RGBController_RedragonKumara::SetMusicBase(unsigned char fw_mode, unsigned 
 
     if(music_base != base)
     {
-        music_base = base;
-        controller->SetMode(fw_mode, brightness, speed);
+        music_base = controller->SetMode(fw_mode, brightness, speed) ? base : -1;
     }
 }
 
@@ -431,8 +451,9 @@ void RGBController_RedragonKumara::MusicThreadFunction()
                 opened = false;
             }
 
-            controller->SetMusicLevel(KUMARA_MUSIC_BARS, direct_level);
-            std::this_thread::sleep_for(std::chrono::milliseconds(KUMARA_DIRECT_KEEPALIVE_MS));
+            bool sent = controller->SetMusicLevel(KUMARA_MUSIC_BARS, direct_level);
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(sent ? KUMARA_DIRECT_KEEPALIVE_MS : KUMARA_RETRY_MS));
             continue;
         }
 
@@ -495,6 +516,9 @@ void RGBController_RedragonKumara::MusicThreadFunction()
         \*-------------------------------------------------*/
         unsigned char value = (unsigned char)(level * music_level_max + 0.5f) & 0xFE;
 
-        controller->SetMusicLevel(music_effect, value);
+        if(!controller->SetMusicLevel(music_effect, value))
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(KUMARA_RETRY_MS));
+        }
     }
 }

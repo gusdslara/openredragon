@@ -4,6 +4,8 @@
 |   Driver for Redragon Kumara Elite Pro (K552-KRS)         |
 |   wired (1A2C:7504) and 2.4G dongle (1A2C:7FFF)           |
 |                                                           |
+|   Gustavo Lara (gusdslara)                    27 Nov 2026 |
+|                                                           |
 |   This file is part of the OpenRGB project                |
 |   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
@@ -77,22 +79,24 @@ public:
     | slot: firmware per-key slot for KUMARA_MODE_CUSTOM    |
     | (1 = empty/black, 2-3 = factory preset)               |
     \*-----------------------------------------------------*/
-    void        SetMode(unsigned char mode, unsigned char brightness, unsigned char speed, unsigned char slot = 0);
+    bool        SetMode(unsigned char mode, unsigned char brightness, unsigned char speed, unsigned char slot = 0);
 
     /*-----------------------------------------------------*\
     | The firmware keeps the Music effect while levels keep |
     | arriving and falls back to the last mode ~1 s after   |
     | they stop.  Not available through the 2.4G dongle.    |
     \*-----------------------------------------------------*/
-    void        SetMusicLevel(unsigned char music_mode, unsigned char level);
+    bool        SetMusicLevel(unsigned char music_mode, unsigned char level);
 
 private:
     void        WaitPacketGap();
+    bool        CheckWrite(int ret);
 
     hid_device*                             dev;
     std::string                             location;
     std::string                             name;
     bool                                    wireless;
+    bool                                    write_failed;
     std::mutex                              write_mutex;
     std::chrono::steady_clock::time_point   last_write;
 };

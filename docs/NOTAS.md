@@ -219,7 +219,7 @@ O disco da VM manual fica em `~/.local/share/openredragon-vm/`; o do Docker em `
 
 ## Visualizador de música pelo cabo (`tools/visualizer.py`)
 
-Só usa comandos já conhecidos (modo, brilho, slot e nível do Music); nada é gravado no teclado.
+Só usa comandos já conhecidos (modo, brilho, slot e nível do Music); o nível do Music não é gravado, mas os comandos de modo são (ver EEPROM acima).
 
 Medições (webcam):
 - O teclado aceita um Feature Report a cada ~2 ms sem erro; dois pacotes sem pausa nenhuma podem devolver EPROTO (`tools/kb.py` garante o espaçamento).

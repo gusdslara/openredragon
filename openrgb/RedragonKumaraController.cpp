@@ -9,22 +9,26 @@
 |   Wireless: Output report on interface 2, 64 bytes        |
 |             BB AA 99 88 AA MM BB SS 00 00 02              |
 |                                                           |
+|   Gustavo Lara (gusdslara)                    27 Nov 2026 |
+|                                                           |
 |   This file is part of the OpenRGB project                |
 |   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include <thread>
+#include "LogManager.h"
 #include "RedragonKumaraController.h"
 #include "StringUtils.h"
 
 RedragonKumaraController::RedragonKumaraController(hid_device* dev_handle, const char* path, std::string dev_name, bool is_wireless)
 {
-    dev         = dev_handle;
-    location    = path;
-    name        = dev_name;
-    wireless    = is_wireless;
-    last_write  = std::chrono::steady_clock::now();
+    dev             = dev_handle;
+    location        = path;
+    name            = dev_name;
+    wireless        = is_wireless;
+    write_failed    = false;
+    last_write      = std::chrono::steady_clock::now();
 }
 
 RedragonKumaraController::~RedragonKumaraController()
@@ -69,11 +73,29 @@ void RedragonKumaraController::WaitPacketGap()
     std::this_thread::sleep_until(last_write + std::chrono::milliseconds(4));
 }
 
-void RedragonKumaraController::SetMusicLevel(unsigned char music_mode, unsigned char level)
+bool RedragonKumaraController::CheckWrite(int ret)
+{
+    last_write = std::chrono::steady_clock::now();
+
+    /*-----------------------------------------------------*\
+    | Music levels go many times per second, so log only    |
+    | the first failure of a series                         |
+    \*-----------------------------------------------------*/
+    if(ret < 0 && !write_failed)
+    {
+        LOG_ERROR("[%s] Failed to write to the keyboard", name.c_str());
+    }
+
+    write_failed = (ret < 0);
+
+    return(!write_failed);
+}
+
+bool RedragonKumaraController::SetMusicLevel(unsigned char music_mode, unsigned char level)
 {
     if(wireless)
     {
-        return;
+        return(false);
     }
 
     unsigned char buf[8];
@@ -90,13 +112,15 @@ void RedragonKumaraController::SetMusicLevel(unsigned char music_mode, unsigned 
     std::lock_guard<std::mutex> lock(write_mutex);
 
     WaitPacketGap();
-    hid_send_feature_report(dev, buf, sizeof(buf));
-    last_write = std::chrono::steady_clock::now();
+
+    return(CheckWrite(hid_send_feature_report(dev, buf, sizeof(buf))));
 }
 
-void RedragonKumaraController::SetMode(unsigned char mode, unsigned char brightness, unsigned char speed, unsigned char slot)
+bool RedragonKumaraController::SetMode(unsigned char mode, unsigned char brightness, unsigned char speed, unsigned char slot)
 {
     std::lock_guard<std::mutex> lock(write_mutex);
+
+    int ret;
 
     WaitPacketGap();
 
@@ -119,7 +143,7 @@ void RedragonKumaraController::SetMode(unsigned char mode, unsigned char brightn
         buf[0x09] = slot;
         buf[0x0B] = 0x02;
 
-        hid_write(dev, buf, sizeof(buf));
+        ret = hid_write(dev, buf, sizeof(buf));
     }
     else
     {
@@ -134,8 +158,8 @@ void RedragonKumaraController::SetMode(unsigned char mode, unsigned char brightn
         buf[0x06] = slot;
         buf[0x07] = 0x02;
 
-        hid_send_feature_report(dev, buf, sizeof(buf));
+        ret = hid_send_feature_report(dev, buf, sizeof(buf));
     }
 
-    last_write = std::chrono::steady_clock::now();
+    return(CheckWrite(ret));
 }
