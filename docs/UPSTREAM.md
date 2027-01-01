@@ -7,7 +7,7 @@ Os MRs do OpenRGB são no GitLab (`CalcProgrammer1/OpenRGB`); o GitHub é só es
 O `CONTRIBUTING.md` deles diz que, em regra, envio gerado por IA não é permitido, que a pessoa deve entender e revisar à mão todo o código, e que commit com coautoria de IA pode ser fechado. Este driver foi escrito com IA. MRs que declararam a ajuda e foram testados pelo autor já entraram (!3964, !3862); um cujo autor disse não entender o código foi fechado (!3468). Por isso:
 
 - o texto abaixo declara a ajuda de IA. Não tirar essa parte;
-- só abrir depois de ler o código inteiro (5 arquivos pequenos) e fazer os testes da lista.
+- o MR abre como **Draft** (aprovado pelo Gustavo em 01/01/2027, sem teste no teclado). Só tirar o Draft depois de ler o código inteiro (5 arquivos pequenos) e fazer os testes da lista.
 
 ## O que ficou de fora e por quê
 
@@ -21,7 +21,7 @@ O `CONTRIBUTING.md` deles diz que, em regra, envio gerado por IA não é permiti
 
 Tudo isso continua na edição completa (branch `redragon-kumara`).
 
-## Testes antes de abrir (teclado no cabo)
+## Testes antes de tirar o Draft (teclado no cabo)
 
 1. Compilar a branch e conferir se o teclado aparece com 22 modos.
 2. Passar por todos os modos, com brilho 0 e 4 e velocidade 0 e 4.
@@ -31,12 +31,12 @@ Tudo isso continua na edição completa (branch `redragon-kumara`).
 
 1. Criar o fork no GitLab e enviar a branch: `git push git@gitlab.com:<usuario>/OpenRGB.git add-redragon-kumara`.
 2. Abrir a issue "New Device" com os descritores e as capturas de [`captures/`](../captures/).
-3. Abrir o MR para o `master` com o modelo "New Device" e o texto abaixo. Trocar os trechos entre `<...>` só pelo que for verdade.
+3. Abrir o MR para o `master` com o modelo "New Device" e o texto abaixo. Ao tirar o Draft, atualizar "Testing" e "AI disclosure" só com o que for verdade.
 
 ### Título
 
 ```
-Add Redragon Kumara Elite Pro (K552-KRS)
+Draft: Add Redragon Kumara Elite Pro (K552-KRS)
 ```
 
 ### Descrição
@@ -62,7 +62,7 @@ It was found by capturing the vendor software (K552-KRS v1.0.4.4). Captures, des
 - The 2.4G receiver (`1A2C:7FFF`). It works with the same modes, but other Semico based keyboards use the same ID and strings, so it cannot be told apart.
 - Music sync. In the vendor software the PC measures the audio and streams one level, and the firmware draws it as a pulse, a bar of rows or from the center out. I use this in my fork so the keyboard fades with the beat. It captures audio, so I left it out of the device controller. Is there a place where you would accept it?
 
-**Testing:** <distribution, version and what was checked with this exact branch>. Not tested on Windows or macOS.
+**Testing:** this is a Draft because this exact branch has not been tested on the keyboard yet. An earlier version of the driver, sending the same packets, was tested on my keyboard on Linux. This branch builds on Ubuntu 24.04 (Qt 6), and its packets were compared with the captures using a simulated HID device. Not tested on Windows or macOS.
 
-**AI disclosure:** the code was written with an AI coding assistant. <I read and understand all of it, and tested it on my own keyboard.>
+**AI disclosure:** the code was written with an AI coding assistant. I have read the AI guidelines: I will review all of it by hand and test it on my keyboard before removing the Draft status. If you would rather not take it on those terms, feel free to close this.
 ```
